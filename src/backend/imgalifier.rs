@@ -8,8 +8,6 @@ use serde::{Deserialize, Serialize};
 pub type GrayImage = imgalifier::Image;
 
 /// Filters available for resizing images in the `imgalifier` backend.
-///
-/// Compared to the `imagers` backend there is no `Gaussian` filter, because `imgalifier` does not expose it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum FilterType {
     /// Nearest neighbor
@@ -18,6 +16,8 @@ pub enum FilterType {
     Triangle,
     /// Cubic Catmull-Rom filter
     CatmullRom,
+    /// Gaussian filter
+    Gaussian,
     /// Lanczos with window 3
     Lanczos3,
 }
@@ -28,6 +28,7 @@ impl From<FilterType> for Filter {
             FilterType::Nearest => Self::Nearest,
             FilterType::Triangle => Self::Bilinear,
             FilterType::CatmullRom => Self::CatmullRom,
+            FilterType::Gaussian => Self::Gaussian,
             FilterType::Lanczos3 => Self::Lanczos3,
         }
     }
@@ -72,6 +73,11 @@ pub trait DiffImage {
     fn diff_inplace(&mut self, other: &Self);
 }
 
+/// Same weights as image-rs, imgalifier's own `to_gray8` uses BT.601 which changes ~8% of the hash bits.
+fn rec709_luma(r: u8, g: u8, b: u8) -> u8 {
+    ((2126 * u32::from(r) + 7152 * u32::from(g) + 722 * u32::from(b)) / 10000) as u8
+}
+
 fn as_8bit(img: &imgalifier::Image) -> Cow<'_, imgalifier::Image> {
     if img.as_u8().is_some() {
         Cow::Borrowed(img)
@@ -92,10 +98,17 @@ impl Image for imgalifier::Image {
     }
 
     fn to_grayscale(&self) -> Cow<'_, GrayImage> {
-        if self.color() == ColorType::Gray && self.as_u8().is_some() {
-            Cow::Borrowed(self)
-        } else {
-            Cow::Owned(as_8bit(self).to_color(ColorType::Gray))
+        match self.color() {
+            ColorType::Gray if self.as_u8().is_some() => Cow::Borrowed(self),
+            ColorType::Rgb | ColorType::Rgba => {
+                let mut luma = Vec::with_capacity(self.pixel_count());
+                Self::foreach_pixel8(self, |_, _, px| luma.push(rec709_luma(px[0], px[1], px[2])));
+                Cow::Owned(
+                    Self::from_u8(self.width(), self.height(), ColorType::Gray, luma)
+                        .expect("one luma byte per pixel matches the image size"),
+                )
+            }
+            ColorType::Gray | ColorType::GrayAlpha => Cow::Owned(self.to_gray8()),
         }
     }
 
@@ -107,32 +120,18 @@ impl Image for imgalifier::Image {
             .expect("gaussian blur of a valid image with positive sigma cannot fail")
     }
 
-    fn foreach_pixel8<F>(&self, mut foreach: F)
+    fn foreach_pixel8<F>(&self, foreach: F)
     where
         F: FnMut(u32, u32, &[u8]),
     {
-        let img = as_8bit(self);
-        let data = img.as_u8().expect("8-bit image stores u8 samples");
-        let (width, channels) = (img.width() as usize, img.channels());
-        for (i, px) in data.chunks_exact(channels).enumerate() {
-            foreach((i % width) as u32, (i / width) as u32, px);
-        }
+        Self::foreach_pixel8(self, foreach);
     }
 }
 
 impl DiffImage for imgalifier::Image {
     fn diff_inplace(&mut self, other: &Self) {
-        let (left, right) = (as_8bit(self), as_8bit(other));
-        let (Some(left_data), Some(right_data)) = (left.as_u8(), right.as_u8()) else {
-            unreachable!("8-bit image stores u8 samples");
-        };
-        let diff: Vec<u8> = left_data
-            .iter()
-            .zip(right_data)
-            .map(|(l, r)| 255 - r.saturating_sub(*l))
-            .collect();
-        *self = Self::from_u8(left.width(), left.height(), left.color(), diff)
-            .expect("diffed images must have the same size and color type");
+        Self::diff_inplace(self, other)
+            .expect("diffed images must be 8-bit with the same size and color type");
     }
 }
 
@@ -149,6 +148,7 @@ pub(crate) fn debug_filter_type(filter: FilterType) -> &'static str {
         FilterType::Nearest => "Nearest",
         FilterType::Triangle => "Triangle",
         FilterType::CatmullRom => "CatmullRom",
+        FilterType::Gaussian => "Gaussian",
         FilterType::Lanczos3 => "Lanczos3",
     }
 }
