@@ -42,12 +42,15 @@ jobs:
           
           cargo clippy
           cargo clippy --features "fast_resize_unstable"
+          cargo clippy --all-targets --no-default-features --features imgalifier
           
           cargo test --no-fail-fast -- --nocapture
           cargo test --release --no-fail-fast -- --nocapture
           
           cargo test --features fast_resize_unstable --no-fail-fast -- --nocapture
           cargo test --features fast_resize_unstable --release --no-fail-fast -- --nocapture
+          
+          cargo test --no-default-features --features imgalifier --release --no-fail-fast -- --nocapture
           
           cargo doc
 

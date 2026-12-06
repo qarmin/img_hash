@@ -12,6 +12,20 @@ This crate can operate directly on buffers from the [PistonDevelopers/image][1] 
 
 [1]: https://github.com/PistonDevelopers/image
 
+Image backends
+==============
+
+The image library is selected with cargo features:
+
+- `imagers` (default) - image-rs, `DynamicImage` and `ImageBuffer` can be hashed.
+- `imgalifier` - [imgalifier](https://github.com/qarmin/imgalifier), `imgalifier::Image` can be hashed. It needs Rust 1.92 and is a git dependency for now. Decoding needs codec features of imgalifier, which you enable yourself (e.g. `imgalifier = { git = "...", features = ["png", "jpeg"] }`).
+
+```toml
+image_hasher = { version = "3.1.0", default-features = false, features = ["imgalifier"] }
+```
+
+If both are enabled (e.g. by `--all-features`), `imgalifier` is used. Hashes calculated by the two backends are similar, but not identical (different grayscale weights, resize and blur implementations), so don't mix them when comparing stored hashes. In the `imgalifier` backend `FilterType` has no `Gaussian` variant, because imgalifier doesn't expose that filter.
+
 This is fork of [img_hash](https://github.com/abonander/img_hash) library, but with updated dependencies and some new
 features.
 

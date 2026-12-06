@@ -14,14 +14,19 @@ repository = "http://github.com/qarmin/img_hash"
 readme = "README.md"
 
 [features]
-default = []
+default = ["imagers"]
+
+# Image backends, exactly one should be enabled (imgalifier wins when both are). Use `default-features = false` to switch.
+imagers = ["dep:image"] # image-rs
+imgalifier = ["dep:imgalifier"] # https://github.com/qarmin/imgalifier, requires Rust 1.92 and its own codec features for decoding
 
 nightly = []
-fast_resize_unstable = ["fast_image_resize"] # Unstable feature, that may be removed or changed randomly in future
+fast_resize_unstable = ["imagers", "dep:fast_image_resize"] # Unstable feature, that may be removed or changed randomly in future
 
 [dependencies]
 base64 = "0.22.0"
-image = { version = ">=0.25,<0.26", default-features = false }
+image = { version = ">=0.25,<0.26", default-features = false, optional = true }
+imgalifier = { git = "https://github.com/qarmin/imgalifier", default-features = false, features = ["resize"], optional = true }
 rustdct = "0.7"
 serde = { version = "1.0", features = ["derive"] }
 transpose = "0.2"
