@@ -1,6 +1,6 @@
 use std::borrow::Cow;
 
-use imgalifier::ops::{Filter, to_8bit};
+use imgalifier::ops::{Filter, Luma, to_8bit};
 use imgalifier::{ColorType, Pixels};
 use serde::{Deserialize, Serialize};
 
@@ -73,11 +73,6 @@ pub trait DiffImage {
     fn diff_inplace(&mut self, other: &Self);
 }
 
-/// Same weights as image-rs, imgalifier's own `to_gray8` uses BT.601 which changes ~8% of the hash bits.
-fn rec709_luma(r: u8, g: u8, b: u8) -> u8 {
-    ((2126 * u32::from(r) + 7152 * u32::from(g) + 722 * u32::from(b)) / 10000) as u8
-}
-
 fn as_8bit(img: &imgalifier::Image) -> Cow<'_, imgalifier::Image> {
     if img.as_u8().is_some() {
         Cow::Borrowed(img)
@@ -98,17 +93,10 @@ impl Image for imgalifier::Image {
     }
 
     fn to_grayscale(&self) -> Cow<'_, GrayImage> {
-        match self.color() {
-            ColorType::Gray if self.as_u8().is_some() => Cow::Borrowed(self),
-            ColorType::Rgb | ColorType::Rgba => {
-                let mut luma = Vec::with_capacity(self.pixel_count());
-                Self::foreach_pixel8(self, |_, _, px| luma.push(rec709_luma(px[0], px[1], px[2])));
-                Cow::Owned(
-                    Self::from_u8(self.width(), self.height(), ColorType::Gray, luma)
-                        .expect("one luma byte per pixel matches the image size"),
-                )
-            }
-            ColorType::Gray | ColorType::GrayAlpha => Cow::Owned(self.to_gray8()),
+        if self.color() == ColorType::Gray && self.as_u8().is_some() {
+            Cow::Borrowed(self)
+        } else {
+            Cow::Owned(self.to_gray8_with(Luma::Bt709))
         }
     }
 
