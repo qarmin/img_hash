@@ -22,11 +22,12 @@ imagia = ["dep:imagia"] # https://github.com/qarmin/imagia
 
 fast_resize_unstable = ["imagers", "dep:fast_image_resize"] # Unstable feature, that may be removed or changed randomly in future
 
-cli-install-formats = [
-  "image/avif", "image/bmp", "image/dds", "image/exr", "image/ff",
-  "image/gif", "image/hdr", "image/ico", "image/jpeg", "image/png",
-  "image/pnm", "image/qoi", "image/tga", "image/tiff", "image/webp"
+cli-install-formats = [ # the `hash_image` binary, it uses imagia only: `cargo install image_hasher --no-default-features --features cli-install-formats`
+  "imagia", "imagia/bmp", "imagia/dds", "imagia/exr", "imagia/farbfeld",
+  "imagia/gif", "imagia/hdr", "imagia/ico", "imagia/jpeg", "imagia/png",
+  "imagia/pnm", "imagia/qoi", "imagia/tga", "imagia/tiff", "imagia/webp",
 ]
+cli-all-formats = ["cli-install-formats", "imagia/all"] # every format imagia can decode
 
 [dependencies]
 base64 = "0.22.0"
@@ -52,6 +53,7 @@ harness = false
 
 [[bin]]
 name = "hash_image"
+required-features = ["imagia"]
 
 
 [lints]
