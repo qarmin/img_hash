@@ -20,7 +20,7 @@ default = ["imagers"]
 imagers = ["dep:image"] # image-rs
 imagia = ["dep:imagia"] # https://github.com/qarmin/imagia, requires Rust 1.92 and its own codec features for decoding
 
-nightly = []
+nightly = [] # No-op, kept for compatibility (the specialization it enabled is no longer used)
 fast_resize_unstable = ["imagers", "dep:fast_image_resize"] # Unstable feature, that may be removed or changed randomly in future
 
 [dependencies]

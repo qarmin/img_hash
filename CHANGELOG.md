@@ -1,6 +1,7 @@
 # 4.0.0 - 12.12.2026
 - Added `imagers` (default) and `imagia` features to select the image backend; `imagers` behaves as before
 - Minimal Rust version set to 1.99.0
+- Removed the use of unstable `specialization`: grayscale images are now detected with `Any` downcasting on stable Rust, so the `nightly` feature is a no-op kept for compatibility
 
 # 3.1.1 - 21.02.2026
 - Changed the image generation algorithm to a stable one to avoid accidental changes in hash values caused by rand version updates or switching between 32-bit and 64-bit crate builds

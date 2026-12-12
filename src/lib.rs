@@ -47,7 +47,6 @@ println!("Hamming Distance: {}", hash1.dist(&hash2));
 //! [image]: https://github.com/PistonDevelopers/image
 //! [imagia]: https://github.com/qarmin/imagia
 #![deny(missing_docs)]
-#![cfg_attr(feature = "nightly", feature(specialization))]
 
 #[macro_use]
 extern crate serde;

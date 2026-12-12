@@ -1,3 +1,4 @@
+use std::any::Any;
 use std::borrow::Cow;
 use std::ops;
 
@@ -40,7 +41,6 @@ pub trait DiffImage {
     fn diff_inplace(&mut self, other: &Self);
 }
 
-#[cfg(not(feature = "nightly"))]
 impl<P, C> Image for ImageBuffer<P, C>
 where
     P: Pixel<Subpixel = u8> + 'static,
@@ -49,6 +49,10 @@ where
     type Buf = ImageBuffer<P, Vec<u8>>;
 
     fn to_grayscale(&self) -> Cow<'_, GrayImage> {
+        // Avoids copying when the image is already grayscale
+        if let Some(gray) = (self as &dyn Any).downcast_ref::<GrayImage>() {
+            return Cow::Borrowed(gray);
+        }
         Cow::Owned(imageops::grayscale(self))
     }
 
@@ -57,31 +61,6 @@ where
     }
 
     fn foreach_pixel8<F>(&self, mut foreach: F)
-    where
-        F: FnMut(u32, u32, &[u8]),
-    {
-        self.enumerate_pixels()
-            .for_each(|(x, y, px)| foreach(x, y, px.channels()));
-    }
-}
-
-#[cfg(feature = "nightly")]
-impl<P, C> Image for ImageBuffer<P, C>
-where
-    P: Pixel<Subpixel = u8> + 'static,
-    C: ops::Deref<Target = [u8]> + 'static,
-{
-    type Buf = ImageBuffer<P, Vec<u8>>;
-
-    default fn to_grayscale(&self) -> Cow<'_, GrayImage> {
-        Cow::Owned(imageops::grayscale(self))
-    }
-
-    default fn blur(&self, sigma: f32) -> Self::Buf {
-        imageops::blur(self, sigma)
-    }
-
-    default fn foreach_pixel8<F>(&self, mut foreach: F)
     where
         F: FnMut(u32, u32, &[u8]),
     {
@@ -119,16 +98,6 @@ impl Image for DynamicImage {
     {
         self.pixels()
             .for_each(|(x, y, px)| foreach(x, y, px.channels()));
-    }
-}
-
-#[cfg(feature = "nightly")]
-impl Image for GrayImage {
-    // type Buf = GrayImage;
-
-    // Avoids copying
-    fn to_grayscale(&self) -> Cow<'_, GrayImage> {
-        Cow::Borrowed(self)
     }
 }
 
