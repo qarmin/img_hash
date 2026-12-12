@@ -2,9 +2,7 @@
 - Added `imagers` (default) and `imagia` features to select the image backend; `imagers` behaves as before
 - Minimal Rust version set to 1.99.0
 - Removed the use of unstable `specialization`: grayscale images are now detected with `Any` downcasting, so the crate builds on stable Rust only
-- Added `cli-install-formats` and `cli-all-formats` features with imagia decoders for the `hash_image` binary (more can be added with e.g. `--features imagia/jxl`); the binary uses imagia only and is built only with the `imagia` feature (by God-damnit-all) - [#30](https://github.com/qarmin/img_hash/pull/30)
-- Added `--hash-only` parameter to `hash_image` (by God-damnit-all) - [#31](https://github.com/qarmin/img_hash/pull/31)
-- `hash_image` accepts many images, `--algo`, `--size`, `--dct` and `--compare` (Hamming distance of two images), and prints usage errors instead of panicking
+- `hash_image` binary (imagia only) accepts many images, `--hash-only`, `--algo`, `--size`, `--dct` and `--compare`, and can be installed with `cli-install-formats` or `cli-all-formats` features
 - **Breaking:** removed the `nightly` feature, it enabled specialization which is no longer used
 
 # 3.1.1 - 21.02.2026
