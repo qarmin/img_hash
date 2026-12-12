@@ -21,7 +21,7 @@ The image library is selected with cargo features:
 - `imagia` - [imagia](https://github.com/qarmin/imagia), `imagia::Image` can be hashed. It needs Rust 1.92. Decoding needs codec features of imagia, which you enable yourself (e.g. `imagia = { git = "...", features = ["png", "jpeg"] }`).
 
 ```toml
-image_hasher = { version = "3.1.0", default-features = false, features = ["imagia"] }
+image_hasher = { version = "4.0.0", default-features = false, features = ["imagia"] }
 ```
 
 If both are enabled (e.g. by `--all-features`), `imagia` is used. Hashes calculated by the two backends are similar, but not identical (different resize and blur implementations; grayscale uses the same weights), so don't mix them when comparing stored hashes.
@@ -39,7 +39,7 @@ Usage
 Add `image_hasher` to your `Cargo.toml`:
 
 ```
-image_hasher = "3.1.0"
+image_hasher = "4.0.0"
 ```
 
 Example program:

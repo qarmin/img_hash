@@ -22,13 +22,9 @@ jobs:
         if: matrix.toolchain == 'nightly'
         run: |
           cargo check
-          cargo check --features "nightly"
-          
           cargo check --examples
-          cargo check --examples --features "nightly"
           
-          cargo test --features "nightly" --no-fail-fast -- --nocapture
-          cargo test --features "nightly" --no-fail-fast -- --nocapture
+          cargo test --no-fail-fast -- --nocapture
           
           cargo doc
 

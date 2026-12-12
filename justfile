@@ -18,8 +18,8 @@ fixn:
     RUSTUP_TOOLCHAIN=nightly just fix
 
 test:
-    cargo +nightly test
-    cargo +nightly test --feature
+    cargo test
+    cargo test --features fast_resize_unstable
     cargo test --no-default-features --features imagia
 
 upgrade:
