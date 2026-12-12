@@ -68,6 +68,8 @@ jobs:
           cargo test --features fast_resize_unstable --no-fail-fast -- --nocapture
           cargo test --features fast_resize_unstable --release --no-fail-fast -- --nocapture
           
+          cargo test --no-default-features --features imagia --release --no-fail-fast -- --nocapture
+          
           cargo doc
 
       - name: Test i686-unknown-linux-gnu target
