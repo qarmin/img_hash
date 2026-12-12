@@ -7,8 +7,7 @@ use std::ops::AddAssign;
 // Implementation adapted from Python version:
 // https://github.com/commonsmachinery/blockhash-python/blob/e8b009d/blockhash.py
 // Main site: http://blockhash.io
-use image::{GenericImageView, Pixel};
-
+use crate::backend::{channel_count, dimensions};
 use crate::{BitOrder, BitSet, HashBytes, Image};
 
 const FLOAT_EQ_MARGIN: f32 = 0.001;
@@ -22,7 +21,7 @@ pub fn blockhash<I: Image, B: HashBytes>(
     assert_eq!(width % 4, 0, "width must be multiple of 4");
     assert_eq!(height % 4, 0, "height must be multiple of 4");
 
-    let (iwidth, iheight) = img.dimensions();
+    let (iwidth, iheight) = dimensions(img);
 
     // Skip the floating point math if it's unnecessary
     if iwidth % width == 0 && iheight % height == 0 {
@@ -33,8 +32,8 @@ pub fn blockhash<I: Image, B: HashBytes>(
 }
 
 macro_rules! gen_hash {
-    ($imgty:ty, $valty:ty, $blocks: expr, $width:expr, $block_width:expr, $block_height:expr, $eq_fn:expr, $bit_order:expr) => {{
-        let channel_count = <<$imgty as GenericImageView>::Pixel as Pixel>::CHANNEL_COUNT as u32;
+    ($img:expr, $valty:ty, $blocks: expr, $width:expr, $block_width:expr, $block_height:expr, $eq_fn:expr, $bit_order:expr) => {{
+        let channel_count = channel_count($img);
 
         let group_len = ($width * 4) as usize;
 
@@ -78,7 +77,7 @@ fn blockhash_slow<I: Image, B: HashBytes>(
 ) -> B {
     let mut blocks = vec![0f32; (hwidth * hheight) as usize];
 
-    let (iwidth, iheight) = img.dimensions();
+    let (iwidth, iheight) = dimensions(img);
 
     // Block dimensions, in pixels
     let (block_width, block_height) = (
@@ -137,7 +136,7 @@ fn blockhash_slow<I: Image, B: HashBytes>(
     });
 
     gen_hash!(
-        I,
+        img,
         f32,
         blocks,
         hwidth,
@@ -155,7 +154,7 @@ fn blockhash_fast<I: Image, B: HashBytes>(
     bit_order: BitOrder,
 ) -> B {
     let mut blocks = vec![0u32; (hwidth * hheight) as usize];
-    let (iwidth, iheight) = img.dimensions();
+    let (iwidth, iheight) = dimensions(img);
 
     let (block_width, block_height) = (iwidth / hwidth, iheight / hheight);
 
@@ -171,7 +170,7 @@ fn blockhash_fast<I: Image, B: HashBytes>(
     });
 
     gen_hash!(
-        I,
+        img,
         u32,
         blocks,
         hwidth,

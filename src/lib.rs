@@ -1,26 +1,52 @@
 //! A crate that provides several perceptual hashing algorithms for images.
-//! Supports images opened with the [image] crate from Piston.
+//! Supports images opened with the [image] crate from Piston (default `imagers` feature)
+//! or decoded with [imagia] (`imagia` feature).
 //!
-//! ```rust,no_run
-//!
-//! use image_hasher::{HasherConfig, HashAlg};
-//!
-//! let image1 = image::open("image1.png").unwrap();
-//! let image2 = image::open("image2.png").unwrap();
-//!
-//! let hasher = HasherConfig::new().to_hasher();
-//!
-//! let hash1 = hasher.hash_image(&image1);
-//! let hash2 = hasher.hash_image(&image2);
-//!
-//! println!("Image1 hash: {}", hash1.to_base64());
-//! println!("Image2 hash: {}", hash2.to_base64());
-//!
-//! println!("Hamming Distance: {}", hash1.dist(&hash2));
-//! ```
+#![cfg_attr(
+    not(feature = "imagia"),
+    doc = r#"
+```rust,no_run
+use image_hasher::{HasherConfig, HashAlg};
+
+let image1 = image::open("image1.png").unwrap();
+let image2 = image::open("image2.png").unwrap();
+
+let hasher = HasherConfig::new().to_hasher();
+
+let hash1 = hasher.hash_image(&image1);
+let hash2 = hasher.hash_image(&image2);
+
+println!("Image1 hash: {}", hash1.to_base64());
+println!("Image2 hash: {}", hash2.to_base64());
+
+println!("Hamming Distance: {}", hash1.dist(&hash2));
+```
+"#
+)]
+#![cfg_attr(
+    feature = "imagia",
+    doc = r#"
+```rust,no_run
+use image_hasher::{HasherConfig, HashAlg};
+
+let image1 = imagia::decode(&std::fs::read("image1.png").unwrap()).unwrap();
+let image2 = imagia::decode(&std::fs::read("image2.png").unwrap()).unwrap();
+
+let hasher = HasherConfig::new().to_hasher();
+
+let hash1 = hasher.hash_image(&image1);
+let hash2 = hasher.hash_image(&image2);
+
+println!("Image1 hash: {}", hash1.to_base64());
+println!("Image2 hash: {}", hash2.to_base64());
+
+println!("Hamming Distance: {}", hash1.dist(&hash2));
+```
+"#
+)]
 //! [image]: https://github.com/PistonDevelopers/image
+//! [imagia]: https://github.com/qarmin/imagia
 #![deny(missing_docs)]
-#![cfg_attr(feature = "nightly", feature(specialization))]
 
 #[macro_use]
 extern crate serde;
@@ -30,17 +56,18 @@ use std::fmt;
 use std::marker::PhantomData;
 
 pub use alg::{BitOrder, HashAlg};
+pub use backend::{DiffImage, FilterType, Image};
+use backend::{GrayImage, debug_filter_type, resize_gray};
 use base64::Engine;
 use dct::DctCtxt;
-pub use image::imageops::FilterType;
-use image::{GrayImage, imageops};
 use serde::{Deserialize, Serialize};
 pub(crate) use traits::BitSet;
-pub use traits::{DiffImage, HashBytes, Image};
+pub use traits::HashBytes;
 
 mod dct;
 
 mod alg;
+mod backend;
 mod traits;
 
 /// **Start here**. Configuration builder for [`Hasher`](::Hasher).
@@ -108,7 +135,7 @@ pub struct HasherConfig<B = Box<[u8]>> {
     width: u32,
     height: u32,
     gauss_sigmas: Option<[f32; 2]>,
-    #[serde(with = "SerdeFilterType")]
+    #[cfg_attr(not(feature = "imagia"), serde(with = "backend::SerdeFilterType"))]
     resize_filter: FilterType,
     dct: bool,
     hash_alg: HashAlg,
@@ -417,7 +444,7 @@ impl HashCtxt {
     fn calc_hash_vals(&self, img: &GrayImage, width: u32, height: u32) -> HashVals {
         if let Some(ref dct_ctxt) = self.dct_ctxt {
             let img_vals =
-                resize_image(img, dct_ctxt.width(), dct_ctxt.height(), self.resize_filter);
+                resize_gray(img, dct_ctxt.width(), dct_ctxt.height(), self.resize_filter);
             let input_len = img_vals.len() + dct_ctxt.required_scratch();
 
             let mut vals_with_scratch = Vec::with_capacity(input_len);
@@ -430,43 +457,10 @@ impl HashCtxt {
             let hash_vals = dct_ctxt.dct_2d(vals_with_scratch);
             HashVals::Floats(dct_ctxt.crop_2d(hash_vals))
         } else {
-            let img_vals = resize_image(img, width, height, self.resize_filter);
+            let img_vals = resize_gray(img, width, height, self.resize_filter);
             HashVals::Bytes(img_vals)
         }
     }
-}
-
-#[cfg(feature = "fast_resize_unstable")]
-fn resize_image(img: &GrayImage, width: u32, height: u32, filter: FilterType) -> Vec<u8> {
-    use image::DynamicImage;
-    let src_image: DynamicImage = img.clone().into();
-    let mut dst_image = DynamicImage::ImageLuma8(GrayImage::new(width, height));
-
-    use fast_image_resize::{ResizeAlg, ResizeOptions, Resizer};
-
-    let mut resizer = Resizer::new();
-    let resize_alg = match filter {
-        FilterType::Nearest => ResizeAlg::Nearest,
-        FilterType::Triangle => ResizeAlg::Convolution(fast_image_resize::FilterType::Bilinear),
-        FilterType::CatmullRom => ResizeAlg::Convolution(fast_image_resize::FilterType::CatmullRom),
-        FilterType::Gaussian => ResizeAlg::Convolution(fast_image_resize::FilterType::Gaussian),
-        FilterType::Lanczos3 => ResizeAlg::Convolution(fast_image_resize::FilterType::Lanczos3),
-    };
-
-    let resize_options = ResizeOptions::new().resize_alg(resize_alg);
-    // TODO - probably here this should be handled better, than simple fallback to imageops::resize
-    if resizer
-        .resize(&src_image, &mut dst_image, Some(&resize_options))
-        .is_err()
-    {
-        return imageops::resize(img, width, height, filter).to_vec();
-    }
-
-    dst_image.into_bytes()
-}
-#[cfg(not(feature = "fast_resize_unstable"))]
-fn resize_image(img: &GrayImage, width: u32, height: u32, filter: FilterType) -> Vec<u8> {
-    imageops::resize(img, width, height, filter).to_vec()
 }
 
 /// A struct representing an image processed by a perceptual hash.
@@ -564,30 +558,6 @@ impl<B: HashBytes> ImageHash<B> {
     }
 }
 
-/// Provide Serde a typedef for `image::FilterType`: <https://serde.rs/remote-derive.html>
-/// This is automatically checked, if Serde complains then double-check with the original definition
-#[derive(Serialize, Deserialize)]
-#[serde(remote = "FilterType")]
-enum SerdeFilterType {
-    Nearest,
-    Triangle,
-    CatmullRom,
-    Gaussian,
-    Lanczos3,
-}
-
-fn debug_filter_type(ft: FilterType) -> &'static str {
-    use FilterType::{CatmullRom, Gaussian, Lanczos3, Nearest, Triangle};
-
-    match ft {
-        Triangle => "Triangle",
-        Nearest => "Nearest",
-        CatmullRom => "CatmullRom",
-        Lanczos3 => "Lanczos3",
-        Gaussian => "Gaussian",
-    }
-}
-
 #[cfg(test)]
 #[expect(clippy::print_stdout)]
 mod test {
@@ -595,14 +565,15 @@ mod test {
 
     use base64::Engine;
     use hamming_bitwise_fast::hamming_bitwise_fast;
-    use image::imageops::FilterType;
-    use image::{ImageBuffer, Rgba};
     use rand::rngs::Xoshiro256PlusPlus;
     use rand::{Rng, SeedableRng};
 
-    use super::{HashAlg, HasherConfig, ImageHash, InvalidBytesError};
+    use super::{FilterType, HashAlg, HasherConfig, ImageHash, InvalidBytesError};
 
-    type RgbaBuf = ImageBuffer<Rgba<u8>, Vec<u8>>;
+    #[cfg(not(feature = "imagia"))]
+    type RgbaBuf = image::ImageBuffer<image::Rgba<u8>, Vec<u8>>;
+    #[cfg(feature = "imagia")]
+    type RgbaBuf = imagia::Image;
 
     #[expect(clippy::uninit_vec)] // Safe because we immediately fill the buffer.
     fn gen_test_img(width: u32, height: u32) -> RgbaBuf {
@@ -616,7 +587,14 @@ mod test {
         let mut rng = Xoshiro256PlusPlus::seed_from_u64(0xc0ffee);
         rng.fill_bytes(&mut buf);
 
-        ImageBuffer::from_raw(width, height, buf).unwrap()
+        #[cfg(not(feature = "imagia"))]
+        {
+            image::ImageBuffer::from_raw(width, height, buf).unwrap()
+        }
+        #[cfg(feature = "imagia")]
+        {
+            imagia::Image::from_u8(width, height, imagia::ColorType::Rgba, buf).unwrap()
+        }
     }
 
     macro_rules! test_hash_equality {
@@ -714,7 +692,7 @@ mod test {
         let image_buffer = gen_test_img(256, 256);
 
         let mut expected_hashes: Vec<(FilterType, HashAlg, u32, String, String)> = Vec::new();
-        #[cfg(not(feature = "fast_resize_unstable"))]
+        #[cfg(not(any(feature = "fast_resize_unstable", feature = "imagia")))]
         #[rustfmt::skip]
         let data = &[
             (FilterType::Lanczos3, HashAlg::Blockhash, 8, "zcYPaHZw0Pg"),
@@ -838,7 +816,7 @@ mod test {
             (FilterType::Gaussian, HashAlg::VertGradient, 32, "QCZOU8wmGyPt5jnn6sUp4i9FZMqEQzRmcUEjZGNOZ+VoJqd0SVUzYdGlMiFOMRVjZVSpkzaVapTilC6eLdg0nMnGnMxEEuNcWxRh1LJylkMz4p4mY9KqxHScjkSAVTliOJcYWjaziWZiMKk4snJhKbMSay2JJKdNrCWWzZmku+w"),
             (FilterType::Gaussian, HashAlg::VertGradient, 64, "gpJVXiZZzLORcjZN5pkGO2jjKE7aFE8qQPltXk5m1SpheVlYCgMXxefQvZhhJpasmRyz1OUsVDyZmDOzySwmNulMU3mpOszlt00SUTkW/TiSm000miZYX5KmTeYxpkpaMzxJtmeOOiuRTDa5TiwyrZ8bbbO6LGWsFDi1EzY8nXWkudzdHtw4U6mVS1Kb1ogWxzB2MhtTI1rGNnaqKB2HLpYi4e4eRo0kRsuehg0vJQ7OJZNqMiIjHHwsFU2yli1td6o0M5ZNim9zrGIzR9nJ6SoaY1PEkhlJDFsizW1ktKlM2mnKZTScLaQUi0JsxClhZSXRahpmlSHkjMnS1B7ZZObksdK0Zm5Z1+S4dpRzNnlZFg5WmfTYOWWSbBMZXNhNZDJ4R0c8kenERZkbUxu10S5POz0dlq6VKY1OOT2GJpk7pmi5dEFolRMtS93WSjiWmjlKVabqvNIZXQlb3Exm2jMSGcOUyGOTE7txZZbkWDaaEzNi5/BOT0lsM0NTjVSTzao7g1mr3jqkMw0tSZNuEiwfLeVhJWaeZj0Ol2NkM5RcOSW1x+zYRFUqKCbNJkknzc4oNmE2yTYuxoqeJRjhRAqWpSYrOfGcHpqpAsNM85LjxGiqZqxh0tLWZAp97KE0kp1Tkn2VsTDxiHOcDcMyatTKcZUPnWRORstyxazMcK4"),
         ];
-        #[cfg(feature = "fast_resize_unstable")]
+        #[cfg(all(feature = "fast_resize_unstable", not(feature = "imagia")))]
         #[rustfmt::skip]
         let data = &[
             (FilterType::Lanczos3, HashAlg::Blockhash, 8, "zcYPaHZw0Pg"),
@@ -937,6 +915,130 @@ mod test {
             (FilterType::CatmullRom, HashAlg::VertGradient, 16, "WhOIlJmklaEgxVNVhemtIjmsVz2VIqSD1kZFSEOrwqE"),
             (FilterType::CatmullRom, HashAlg::VertGradient, 32, "WCdOU8wmGiPlpjGn6tUpYi9FdMqEQjRmcUUhZGNeZ+NoJqM0aVU36dGhMilOMVVrZVS5kjaFahTilK5WLdk0lMnGmM5EEuNcWxRh1bJytkMxqp4ma9KqxHWcjmyKVWkiOtVYWjazjWZqNKs4snJFKbMRaS2ZJKdNrGWWzZmkuqw"),
             (FilterType::CatmullRom, HashAlg::VertGradient, 64, "ihJVWi5ZzbORcjZNZpkGG2ijKE6atO0qQKlNXk5m1SpheVN4ChMVRffUvZhhpJasmRSyVOUsVCyZmDOzySinNqlsUWmpeuzFt00SUTkWlThSm200mqZYVdL2zfaxpkpaMzRJtmaOKiuVTDapSuoyrZ8bbbO6LGWulTi1Eqcs13Vkudzdnto4W6mVS1Kb1ogWxxRWMhtbI1rWNjarKB2HrpIq6e4WVo0kVsuehgkrJS+OJZNqMiIrHGyuVU2yti1tV6o0M5JNim5jrWoSV9lJ7SoaY1PEkllJDFsizWlktKlc2mVKRTScLaQUisJu1ClpZSXVahpmlSG0iM3S1BrZZqbUsdq2bGZZ1ea6dpRTNnnbFi5WmeTZOWWTbBPZTMhFZDJ6RUY8kanERZlKUxu1UapPuz0dlqq1KY1OqS2mIpk7pmipdGkolVItS93WSjiWmjJKVabqvtpZXQka3Exm2jMSG4OUyFcRE7tpZJakmDaaE7NipVJOT0lsm0tTjVWTzao6k1mrmiqkM00tSZNqEiifLWUlpVaOZi2Ol2NkE5RcOSW1x+jIRFUqKCbNJkUnzc6oNnE0STYuzsqaJRjhRAqWpSYrMdmMHpqpAsNI85LnxGipbixF29LWZAp9raF0lp1S0n2UsTDziXKUDdOy6tTKWZUOnWRKTsu2xazMUK4"),
+            (FilterType::Gaussian, HashAlg::Blockhash, 8, "zcYPaHZw0Pg"),
+            (FilterType::Gaussian, HashAlg::Blockhash, 16, "lbH1ZDXhHHL3ke8AoJrlNl42nU8B3EwXeDpB08Cj2ts"),
+            (FilterType::Gaussian, HashAlg::Blockhash, 32, "I88CzyWTU+m6o7S8M7xAnDu7J3kRjgep2Kcq29ZaJAYq3RVjeS8ihhdtGEr3ZdWogMjtwSDWzRm1PjjLM/q9DTwiqIvHN2wU44duIdVq+RuDEtDz5jyJq+2fDhFxELfVRLdubZME6lsVMQdngqov85XgD0hFNhlPqAP5Y8z6bfk"),
+            (FilterType::Gaussian, HashAlg::Blockhash, 64, "H4yrlDSQvVNuFfTwjhlBdjcUHQNPcuq5aspvYys2Q/TMx+/s0C9Ex8KsGl9I77CJlwPW7Fgx1AeFjbX1Fgkq8sOr/uUFJMkvNgVKyvKMkiSbKPlNFmW1yExLPuJ3G8bdA3fqjmAq3ddY8i7s7FyGGxbf3gOQo38eHmGd+FIMoYCOGhGTXSWVtLlY9vYbSUVxVDteLkWaT5Dbrq6EbA56VQZKoizwG8Yguyf3JQXVnVFHtWIZM9Jjb321Vd97IYBYMOSw6ON8QoTTx8yvuf+n4IBMPuMC6OsTEwR7QfSV61cTUtmPZKvt+GC/RQbpnqliB2fFweKl46EKC9T1U9fiJOgYqQzDTc/Isu9W6hbk2WB59o0vcX2VBY+0PidRGHiGD2Zj6rSdZ4kl7tbIX5jAHBpXYJqCScXTouotPNn/CpanYAYNDdsOz5tyaAAit7s7HF6WN4dJa4mb/mlJKdUpnvK0tLfQWIMDl7bOUj0qRwNZrzBJH425Kws1Awh/d1uxGXC75nwffp4wGE+nnhDTOJpQOEy0/O5zrlkaJo1hY2R7WoFWPsB9MHcwRS3xFkmtWG70rr2ZCuwZAkzEPCbf31PDoPb+FJkZGh463TuWYuSw1HKCynNqand6+J2DQCexEIxHBOb7Cl3n+oj5g7AvmsH0x60mdOHOpWDNo9C1FfE"),
+            (FilterType::Gaussian, HashAlg::Gradient, 8, "wsMAEjEiCo4"),
+            (FilterType::Gaussian, HashAlg::Gradient, 16, "iKiKcJrwNhITEoRKikqaohUORkYUBoMtmCmoSWwppcw"),
+            (FilterType::Gaussian, HashAlg::Gradient, 32, "kFnKaurZ2G5kkZSOzMkISs3FgLNMQ8SpLEkOyylJEqcpS4IlLFeCMRlGrSlpqdi0TtTmuNRG5prIxqSqWM8E6Qej1MszmHaWWWAlPXA0PTtQiRxZE8uMlUaLsoyKuLGU+NEjLkhLoyTKWNdSatRkmehcxi2oqFLNZK1FOWbJcXw"),
+            (FilterType::Gaussian, HashAlg::Gradient, 64, "Y8akVmZhzqiZTMNyRqhIPJhMg2tmW+islfWGWQmjybRw9BZHsePJ5XF1lmezZZkIymRYd8odxjLCxMpgxo2sJPJUY/CUpGkmwrFxJ7QiiiazMYVmrzKj5pIVrXJyqeZs7DnpcnapZlIkmcVSbiRnWaVJZnBakw9bhZzkGRmnPcRXpchYzbX9VFYsaVMcpRBRaR0rMzzpLJ3lV08ypkQDxYMlGTKmxGZEnVFUlDnEYEWzGtWEScpwZYbaxovJJbNOqXJUzjitpsbNcCbTqNigVnFmp1lM3iTToOY8FWvaJMGk4GhFKspsbIRronFpTGxq7LOiaDNkYkyoteyikHVjvBqFRcbwRmesmyVTzTZmTDMWzVLZmHfeZJZJVZNSJrpmJjOxNSeOM2WCMyk8ZxpNBZEtIpdWyc3MEXpiFlJJSdJRdqfFwUnHywlT09KpUaO5hyNLNmlkI5s2l6zkpNuoxznJjkI+T7FLWmpXRh7zoU2sWLrtlmcZiazama0nZ5mppbOZcwZV2IxNrSazxlbbLlUkViKZTmIi0SRHMuVkc1Qd7exzF3IclQmZMHcRksypqSkyt9RMwemyWWxzkpbRyYzZbCsT0lmYzM3IthKbMyrM7snEJjkzqKucpcoubaPpKbcihqNZY01wOeYsU5thn7po4rATtfke2jTC0RiXxDI"),
+            (FilterType::Gaussian, HashAlg::Mean, 8, "394PfO//EJg"),
+            (FilterType::Gaussian, HashAlg::Mean, 16, "P+X95/Hz/Pbv8L8f8B8lP358/X7zHH57MWvBC8D738k"),
+            (FilterType::Gaussian, HashAlg::Mean, 32, "L7OKzd+XE/jZtz/8O78T/hufB/ARnh770Pt8/9LaNA9+2BT8e+4AA/cNOwv/X/GhmIv9AYHfzz+THz3uM5r9C3yopI/mf+S/8kd6cMNj+DsDMvHTbp65l/23hhlQMec9ATfGfBcejgmXsc4AEaDP+QHwB2kDc9Kf/WvP8/zyR+A"),
+            (FilterType::Gaussian, HashAlg::Mean, 64, "H4zvvczA3/n/uQ7HjPhZcHe7PseN/4i9Y+s/x3sC+/XHw1/cdwfZh8PuHJ9Gf7B7h8sz79oxjiOdib7HH4G478Wr3+UnBcluDSfOyOkMGu4HRrjNfmWHzwQz2OPmA87tAHOK7+CL7//Ico//2H/+20Lz3eMQP38QOjOZY3IO+YS+G5HzmiHx3bgb0vZx63N/wnPeZkDDafEL/rh9DAEOBQ5e46Tsj84BfqfvIPOcD0Vm9a0Z0/tnbD+9n5IbZwBcQMXxsCPwBISC402v+f8DxsDIfvd7+OmXDwB5cdjw74c/gNnI7YrI6QH3bQPpjfhon2/MQ+ft5gkHD9nlE/9GoPAYiJzhXc+o9P/0mmTE32J4uM2XMe7+Rz+wPD9UbvjnHOZ/dWw8I20F/l9hxj+APCf7SH7gG90f7/DH/Af/254HQAgPA/uOmx8A7AOD1w8zPA6+bMPHb6D4/DnJqZ8vzvf3P4942KPL9f/+nHzA4wHZ52CbP077iwEkBwtv7DuoAEA75jz48L0bUGwGnFDSP79B7ACw2OIGr0veB8zBYwR72gPGfOQxAHJyRex2Jgm6QnvExrf5j+9tA0jGNjTD+xGDwf7+EYMaAwAD/DeWYzqYgYOBSHPmKR5wz59NQWbhEw7PHO/fT1/n9s95V7BHvPX/jac/MMD8MeGMr368gPc"),
+            (FilterType::Gaussian, HashAlg::Median, 8, "394PfO//EJg"),
+            (FilterType::Gaussian, HashAlg::Median, 16, "P+X95/Hz/Pbv8L8f8B8lP358/X7zHH57MWvBC8D738k"),
+            (FilterType::Gaussian, HashAlg::Median, 32, "L7OKzd+XE/jZtz/8O78T/hufB/ARnh770Pt8/9LaNA9+2BT8e+4AA/cNOwv/X/GhmIv9AYHfzz+THz3uM5r9C3yopI/mf+S/8kd6cMNj+DsDMvHTbp65l/23hhlQMec9ATfGfBcejgmXsc4AEaDP+QHwB2kDc9Kf/WvP8/zyR+A"),
+            (FilterType::Gaussian, HashAlg::Median, 64, "H4zvvczA3/n/uQ7HjPhZcHe7PseN/4i9Y+s/x3sC+/XHw1/cdwfZh8PuHJ9Gf7B7h8sz79oxjiOdib7HH4G478Wr3+UnBcluDSfOyOkMGu4HRrjNfmWHzwQz2OPmA87tAHOK7+CL7//Ico//2H/+20Lz3eMQP38QOjOZY3IO+YS+G5HzmiHx3bgb0vZx63N/wnPeZkDDafEL/rh9DAEOBQ5e46Tsj84BfqfvIPOcD0Vm9a0Z0/tnbD+9n5IbZwBcQMXxsCPwBISC402v+f8DxsDIfvd7+OmXDwB5cdjw74c/gNnI7YrI6QH3bQPpjfhon2/MQ+ft5gkHD9nlE/9GoPAYiJzhXc+o9P/0mmTE32J4uM2XMe7+Rz+wPD9UbvjnHOZ/dWw8I20F/l9hxj+APCf7SH7gG90f7/DH/Af/254HQAgPA/uOmx8A7AOD1w8zPA6+bMPHb6D4/DnJqZ8vzvf3P4942KPL9f/+nHzA4wHZ52CbP077iwEkBwtv7DuoAEA75jz48L0bUGwGnFDSP79B7ACw2OIGr0veB8zBYwR72gPGfOQxAHJyRex2Jgm6QnvExrf5j+9tA0jGNjTD+xGDwf7+EYMaAwAD/DeWYzqYgYOBSHPmKR5wz59NQWbhEw7PHO/fT1/n9s95V7BHvPX/jac/MMD8MeGMr368gPc"),
+            (FilterType::Gaussian, HashAlg::DoubleGradient, 8, "GUQCgAI"),
+            (FilterType::Gaussian, HashAlg::DoubleGradient, 16, "wsNFEjEyIgyMEoKUkKAEHAmZ"),
+            (FilterType::Gaussian, HashAlg::DoubleGradient, 32, "iKiKMJrwNpJzMpZSjE6aKrOWBidMRpEOjy2YKeBpbCilzFiTiJSJpJWBMMFSBUXUjWOpplGtVTK1IzRCxkBFSEOrQqE"),
+            (FilterType::Gaussian, HashAlg::DoubleGradient, 64, "kFnKaurZWG5kkZSOzNgIWszNgLJIw0SpLEkOyy1JEqMpSgqnLVfGcRlGqSlppKyoSqBcuETN5pjIRoaKWM2k7A7rlOkjjdaCORA3lVhgLSl0PDmZEcncWRPLtpROqLKMipixJHhRIyxIS+ckqlTXemrWRAnoXNYtqahCzVStYTlmzXF8QCZOU8wmGyPtpjGn64UpZqtFZMqEQzZmYUMhZHNGZ+VrLmd0aVUTYVmlMiFOMRFrZFQ5sibRq5WihW4cZpgm3oncPMzPVsbMRBJj1Btzc1a0cpYrc+KOJmPWrkRU3ItkKJU5QjjXGHpmsolkYjCrOLIyRSmzECstmSSnTaxlks2ZpDvs"),
+            (FilterType::Gaussian, HashAlg::VertGradient, 8, "EpKQgWQcCYk"),
+            (FilterType::Gaussian, HashAlg::VertGradient, 16, "GJOIlImklaEwxVMVpWGNYjGsVTy1IrSCxkJFSEOpYuE"),
+            (FilterType::Gaussian, HashAlg::VertGradient, 32, "QGZOU8wmGyPt5jnn6sVp4i9FZMqEQzRmYUEjZGNOZ+VoJqd0SVUzYVGhMiFOMRVjZVSpkzaVapTikC6eLdg0nMnGnMxEEuPcWxRh1bJylkMz4p4mY9KqxHScjkSAlTliOJcYWjaziWZiMKk4snJhKbMSay2JJKdNrGWWzZmku+w"),
+            (FilterType::Gaussian, HashAlg::VertGradient, 64, "ghJVXiZZzbORcjZN5pkGO2jjKE7aFE8qQPltXk5m1SpheVlYCgMXxefQvZhhJpasmRyz1OUsVDyZmDMzySwmNulMU3mpOszlt00SUTkW/TiSm000miZYX5K2TeYxpkpaMzxJtmeOOiuRTTa5TiwyrZ8bb7O6LGWsFDi1EzY8nXWkuNzdHtw4U6mVS1Kb1ogWxzB2MhtTI1rGNnaqKB2HLpYi4e4eRo0kRsuehg0rJQzOJZNqMiIjHGwoFU2yli9td6o0M5JNim9zrGIzR9nJzSoaY1PEkhlJDFsizW1ktKlM2mHKZTScLaQUi0JsxClhZSXRahpmlSHkiNnS1B7ZZMbksdK0ZmxZ1+S4dpRzNnlZFg5WmfTYOWWSbBMZXNhNZDJ4R0c8kenERZkbUxu10S5POz0dlq6VKY1OOT2GIpk7pmj5dGFolRMta93WSjiWmjFKVbbKvNIZXQlb3Exm2jMSG8OUyGcTE7txZZbkWDaaEzNi5/BOT0lsM0NTjVSTzao7g1mrzjqkMw0tSZNuEiwfLeVhIWaOZj0Ol2NkE5RcOSW1x+zYRFUqKCbNJkknzc4oNmE2yTYuxoqeJRjhRAqWpSYrMfGMHpqpAsNM85LjxGiqbqxh0tLWZAp97KE0kp1Tkn2VsTDxiHOcDcMyatTKcZUPjWRORst2xazMcK4"),
+        ];
+        #[cfg(feature = "imagia")]
+        #[rustfmt::skip]
+        let data = &[
+            (FilterType::Lanczos3, HashAlg::Blockhash, 8, "zcYPaHZw0Pg"),
+            (FilterType::Lanczos3, HashAlg::Blockhash, 16, "lbH1ZDXhHHL3ke8AoJrlNl42nU8B3EwXeDpB08Cj2ts"),
+            (FilterType::Lanczos3, HashAlg::Blockhash, 32, "I88CzyWTU+m6o7S8M7xAnDu7J3kRjgep2Kcq29ZaJAYq3RVjeS8ihhdtGEr3ZdWogMjtwSDWzRm1PjjLM/q9DTwiqIvHN2wU44duIdVq+RuDEtDz5jyJq+2fDhFxELfVRLdubZME6lsVMQdngqov85XgD0hFNhlPqAP5Y8z6bfk"),
+            (FilterType::Lanczos3, HashAlg::Blockhash, 64, "H4yrlDSQvVNuFfTwjhlBdjcUHQNPcuq5aspvYys2Q/TMx+/s0C9Ex8KsGl9I77CJlwPW7Fgx1AeFjbX1Fgkq8sOr/uUFJMkvNgVKyvKMkiSbKPlNFmW1yExLPuJ3G8bdA3fqjmAq3ddY8i7s7FyGGxbf3gOQo38eHmGd+FIMoYCOGhGTXSWVtLlY9vYbSUVxVDteLkWaT5Dbrq6EbA56VQZKoizwG8Yguyf3JQXVnVFHtWIZM9Jjb321Vd97IYBYMOSw6ON8QoTTx8yvuf+n4IBMPuMC6OsTEwR7QfSV61cTUtmPZKvt+GC/RQbpnqliB2fFweKl46EKC9T1U9fiJOgYqQzDTc/Isu9W6hbk2WB59o0vcX2VBY+0PidRGHiGD2Zj6rSdZ4kl7tbIX5jAHBpXYJqCScXTouotPNn/CpanYAYNDdsOz5tyaAAit7s7HF6WN4dJa4mb/mlJKdUpnvK0tLfQWIMDl7bOUj0qRwNZrzBJH425Kws1Awh/d1uxGXC75nwffp4wGE+nnhDTOJpQOEy0/O5zrlkaJo1hY2R7WoFWPsB9MHcwRS3xFkmtWG70rr2ZCuwZAkzEPCbf31PDoPb+FJkZGh463TuWYuSw1HKCynNqand6+J2DQCexEIxHBOb7Cl3n+oj5g7AvmsH0x60mdOHOpWDNo9C1FfE"),
+            (FilterType::Lanczos3, HashAlg::Gradient, 8, "ykcBMjEyTog"),
+            (FilterType::Lanczos3, HashAlg::Gradient, 16, "iKCqNJpYZ5JTEoZKjEq6sjWcRmeUToMtmC2gSWgprc0"),
+            (FilterType::Lanczos3, HashAlg::Gradient, 32, "kFnqaurZ2m5EkZSOjcpKWs3FkLZIU0WpLEkuSSlJEqerbs4kLVWKU1nmrQlpqVykTtTmuNRC5prKxqUqWMks7QajluuzmFaWWWElPXQ0O6tQjVxZE8uMtWaLsoyKvJG0elMjLkhJpwSaXNdyatUkicpeViWpqFrNVK1lKUbJcWw"),
+            (FilterType::Lanczos3, HashAlg::Gradient, 64, "Y8ekViRlyum5XNNaxqhINJhZk2tmW6qtlfWmWAkrybRg/DRFMenJ5XV3122zVZkJymVZd0qdxrLCxMpgho2sJbJUY/CVtGkmwrNxJbQqiiaxI5Vmrxaz4pIVrTJyqeZsrDnJVnSp5FYkm9QWrCRn2aXJZnBasStbjZ2kJVnnrcRVpdhYzbT91FYsaVM9pVJRaR0pNXhZLZylV9aypmQDxaMtWVKmxeJUndBUnDnMbFW7MtWFaep0ZYTawkrdJbNOqfRUzimpptTNcCbXqNigVmVnt1lM1CzTscIcVGuSpMWk4WjFKspsbJRLpvFtTEhqbLKiajdkYk2o1eyimFVislqFVcbwTuesmzVTLTZmTDMWy0LRmHXaZJRZVZNaJr5mJjO1NSaOM2WiMyssZVpFtJUtJp2WbE9MU9piVlJJadqRdqWFxUnWym1T0lKpUau5liVLNmlkK5k2l6ykpNqsTynJikI6TZFKWiJVRhrzo12kWLqtlGkZi6yS2a0ndZmppbNdcxZV2oxMLSazxlbbqlUtViaZTiYi0WRNGuVke1Qs7exzF9MclUmZMnaRksyoqS0yt9RtQ+q2cSTTkpfR2YxZXCub0lmYxc3JtpLaMqpMasnEJjkqqqucpMpubaOpibcihqJJY0VwOWUsU5thm6pq4rCRNdke2DTCwBqXpDI"),
+            (FilterType::Lanczos3, HashAlg::Mean, 8, "39wPdO9nUJg"),
+            (FilterType::Lanczos3, HashAlg::Mean, 16, "E+395TXz/PbnMD8dsFolP2442U7zHH5rMWvDS8B7X8k"),
+            (FilterType::Lanczos3, HashAlg::Mean, 32, "L7PKzdWXE+yZ5728M7lT2huLB/QRnBy70Pt839baNA9+3BT9eu4CA/cNKxv/X9HhmIr9AYHfzj+VDSzuM5r5CXwopcvGP+S+8kdqYclocDsDGvFTZp65p/23phkQIaclADdmfJcajAn1sa4AlKhP+xHxB2kCM9Kb+WvL69zyR+A"),
+            (FilterType::Lanczos3, HashAlg::Mean, 64, "H4yrvUzA3uv/sY7FjLhRYHe3PsfN9gi9Y+s95zsC2/TPw2/cdIvZhcPuHJ1mf7F7Fcsy79oxjiOdibzXHoGo58Wr3uUnBcFuHSZGyugMGuYHRrhNenWnzwQ72uPmA87NAHOyz+CL7ffJdo/92H1Pm1rz3eMQL38SOjMJa3IO+YyuWJHzmiHx3bhb0vZx63dX0nNeZlDDabAL/rx1DAEOBQZao6Tsj84UeqftIXOcSVFG5awZ0/tnbT+1H5IbZwBcQMXxsAPghISS502v6b8DxsLIbrd7vGmTDwVxYdCyb8d7w9nI9YrIaCH3bAPLydhqn2zMQ+7pZglXD9nlE+9CoPAYqZzhWc+o9Ov2GmzEX2JpsMWXMe/eRy+wvDfUbLDnXGZvdWwcM20F799Bxx7ANGPbSD6gCd9d7vDH/E/fW5anSAgNBfue2xMA7AMjVwszfA62fMNMb7Do/DnJqZ8vzvO3P4942IPL9d/u3Hzg50FZ42SbP095iwM1Bwtv7BuoCkS75nyw8p0bUEwGnFTaP7vD7ECy3KoGr0neJ8xBYkR72gPWfPQxATIyZezyJom7QnvEprXZX+5to1iGNDTD2xGjwf7+ERMYCxgD7TeWYy6ZgZOBSHPuK14xyZ9NQSbhEg7HDG/fTl/n8sp5VrJPuFTdjac/MMD8semMr3C+iPc"),
+            (FilterType::Lanczos3, HashAlg::Median, 8, "39wPdO9nUJg"),
+            (FilterType::Lanczos3, HashAlg::Median, 16, "E+395TXz/PbnMD8dsFolP2442U7zHH5rMWvDS8B7X8k"),
+            (FilterType::Lanczos3, HashAlg::Median, 32, "L7PKzdWXE+yZ5728M7lT2huLB/QRnBy70Pt839baNA9+3BT9eu4CA/cNKxv/X9HhmIr9AYHfzj+VDSzuM5r5CXwopcvGP+S+8kdqYclocDsDGvFTZp65p/23phkQIaclADdmfJcajAn1sa4AlKhP+xHxB2kCM9Kb+WvL69zyR+A"),
+            (FilterType::Lanczos3, HashAlg::Median, 64, "H4yrvUzA3uv/sY7FjLhRYHe3PsfN9gi9Y+s95zsC2/TPw2/cdIvZhcPuHJ1mf7F7Fcsy79oxjiOdibzXHoGo58Wr3uUnBcFuHSZGyugMGuYHRrhNenWnzwQ72uPmA87NAHOyz+CL7ffJdo/92H1Pm1rz3eMQL38SOjMJa3IO+YyuWJHzmiHx3bhb0vZx63dX0nNeZlDDabAL/rx1DAEOBQZao6Tsj84UeqftIXOcSVFG5awZ0/tnbT+1H5IbZwBcQMXxsAPghISS502v6b8DxsLIbrd7vGmTDwVxYdCyb8d7w9nI9YrIaCH3bAPLydhqn2zMQ+7pZglXD9nlE+9CoPAYqZzhWc+o9Ov2GmzEX2JpsMWXMe/eRy+wvDfUbLDnXGZvdWwcM20F799Bxx7ANGPbSD6gCd9d7vDH/E/fW5anSAgNBfue2xMA7AMjVwszfA62fMNMb7Do/DnJqZ8vzvO3P4942IPL9d/u3Hzg50FZ42SbP095iwM1Bwtv7BuoCkS75nyw8p0bUEwGnFTaP7vD7ECy3KoGr0neJ8xBYkR72gPWfPQxATIyZezyJom7QnvEprXZX+5to1iGNDTD2xGjwf7+ERMYCxgD7TeWYy6ZgZOBSHPuK14xyZ9NQSbhEg7HDG/fTl/n8sp5VrJPuFTdjac/MMD8semMr3C+iPc"),
+            (FilterType::Lanczos3, HashAlg::DoubleGradient, 8, "mUUKgAI"),
+            (FilterType::Lanczos3, HashAlg::DoubleGradient, 16, "ysdFsnUyKg6IEpqUCeREFCmZ"),
+            (FilterType::Lanczos3, HashAlg::DoubleGradient, 32, "iKiqNJr4JpJRspZSjU6aKrOaRSVsRpEKry24KeBJaCmtzVoTjJSZpJWhNMlSVUOUjWOrplGtVTK1ozLWxkRFTVOrwqE"),
+            (FilterType::Lanczos3, HashAlg::DoubleGradient, 64, "kFjqaurZWm5ksZSOjdpKW83NkLZI00WpLEkOySlJEiepaoqkLVXSURlGqQlpraWsSqJeuETdppDQZqaqSM2kbB6rFOkjjdbKuVA1lVhkLSlkvDm7WclMSRfLprROoZKMmpiRNnpRIy5ISecEulTWUmrXIInKXlYlqalKzVStZSlGyXFsUGdOU8wmGivtZhGn6pUpYi9FZMqESzZmZUEhZHNfZ+lqLqMUaVUXYVGlMikKM1VpZFY5sjVVq4XipWxeJNmm1oncOMzPVtZMRBJrlJt2cde0cpYrc+6aNmZSrsgUzYqkqhU5QjjXWHpms40kanSrGLIyRSmzEWutmSSuTaxlls2ZpLus"),
+            (FilterType::Lanczos3, HashAlg::VertGradient, 8, "EpqUieQUCYk"),
+            (FilterType::Lanczos3, HashAlg::VertGradient, 16, "WhOIlJmklakgxVuUhWmtIjusVz3VIjCD1kZFTVOpgqk"),
+            (FilterType::Lanczos3, HashAlg::VertGradient, 32, "UCdOU8xmGiPtpjGn6pVp4i9FdMqESzRmMUUhZGNeZ+1oJqNUaVU3qdGhMilOM1VrJVS7kjKNahTilKZeLdk2lcnGmE5EMuJUWxRh1bJytmsx6J4ma9KqxDTcim2KVXkiONcYWjazjSZqNKuQsnJFKbMRaa2ZJK9NrCWWzZmku6w"),
+            (FilterType::Lanczos3, HashAlg::VertGradient, 64, "ihBVWiZRybKRcjZNZpkmG2ijKG6btO0qSLlNWs5m1SJheVN4ShsV1XfVvZhhtpa0mRSyVMWsVCyZmDGzySintqlsUWmpeuzFt00SUTlWtThSm200mqYYV5TmTWaxpkraszRJtmaOKiuVTTapSuoyrZcbbbOaJEWulTi1Urc8l3Vku9jN3s44W6mVS1Kb1ogWxxRWMhtTIlrGNjarKB3HrpIqwe4WVo0mVsuepgkrJS+uJZNrMiIrHGysVU22si2lV6o0M5JNimYjrWoSR8lJzSoaY1PEkllICFsqzWlktKlc2uVKZTacraSUisZs1ClpZSXRappmlSGkiM3SVBrZZsbUsdq2bGZZ1+a6dpRTtnnbFC5emfRZOSWTbBPZzMpNZTJ6RUY8kanURZlqWxu1USpPOzVdloq1KY1OqS2mIpk7pmjpdmlslRIta93WahmWmpJKVaLqstoZXQka3Exm2jMSG5GUyFeVE7ppZZakmDaaG7NipXJOT0lum1NTjVSTza46k1mr2qqmM00tSZNqEiifrWUltXaOZi2Gl2Nmt5RceSW152jIZFUqaCbNJlUnzc4oNnE1STauzsqaJRjhREqWpSYrMdmMHJupEsNI85LjzGipZixF0dLWZAp9raFWlr1bUnm0sTDxiHKSDcOy6tTKeZUOnWVKTsu2xazsUK4"),
+            (FilterType::Triangle, HashAlg::Blockhash, 8, "zcYPaHZw0Pg"),
+            (FilterType::Triangle, HashAlg::Blockhash, 16, "lbH1ZDXhHHL3ke8AoJrlNl42nU8B3EwXeDpB08Cj2ts"),
+            (FilterType::Triangle, HashAlg::Blockhash, 32, "I88CzyWTU+m6o7S8M7xAnDu7J3kRjgep2Kcq29ZaJAYq3RVjeS8ihhdtGEr3ZdWogMjtwSDWzRm1PjjLM/q9DTwiqIvHN2wU44duIdVq+RuDEtDz5jyJq+2fDhFxELfVRLdubZME6lsVMQdngqov85XgD0hFNhlPqAP5Y8z6bfk"),
+            (FilterType::Triangle, HashAlg::Blockhash, 64, "H4yrlDSQvVNuFfTwjhlBdjcUHQNPcuq5aspvYys2Q/TMx+/s0C9Ex8KsGl9I77CJlwPW7Fgx1AeFjbX1Fgkq8sOr/uUFJMkvNgVKyvKMkiSbKPlNFmW1yExLPuJ3G8bdA3fqjmAq3ddY8i7s7FyGGxbf3gOQo38eHmGd+FIMoYCOGhGTXSWVtLlY9vYbSUVxVDteLkWaT5Dbrq6EbA56VQZKoizwG8Yguyf3JQXVnVFHtWIZM9Jjb321Vd97IYBYMOSw6ON8QoTTx8yvuf+n4IBMPuMC6OsTEwR7QfSV61cTUtmPZKvt+GC/RQbpnqliB2fFweKl46EKC9T1U9fiJOgYqQzDTc/Isu9W6hbk2WB59o0vcX2VBY+0PidRGHiGD2Zj6rSdZ4kl7tbIX5jAHBpXYJqCScXTouotPNn/CpanYAYNDdsOz5tyaAAit7s7HF6WN4dJa4mb/mlJKdUpnvK0tLfQWIMDl7bOUj0qRwNZrzBJH425Kws1Awh/d1uxGXC75nwffp4wGE+nnhDTOJpQOEy0/O5zrlkaJo1hY2R7WoFWPsB9MHcwRS3xFkmtWG70rr2ZCuwZAkzEPCbf31PDoPb+FJkZGh463TuWYuSw1HKCynNqand6+J2DQCexEIxHBOb7Cl3n+oj5g7AvmsH0x60mdOHOpWDNo9C1FfE"),
+            (FilterType::Triangle, HashAlg::Gradient, 8, "wkcAMjEiDo4"),
+            (FilterType::Triangle, HashAlg::Gradient, 16, "iKiKNLr4JpITkoRKikqaohUsRkaUBoctmC2oaWgopMw"),
+            (FilterType::Triangle, HashAlg::Gradient, 32, "kEnqaurZWm5kkZSOzcgqW83FkLtIQ8WpLFkuyylLEqcpakolLFWKsRlGraloqdmkTtTumNRH5prIxqSqWM0kqQujtMuzmHaWWWAlPXQ0PStQiVxZEcuMlGaLsoyKrLGU+lEjLkhZqySqWNdSaNQkiKhe1SWpqFLNVK3lOUbJcWw"),
+            (FilterType::Triangle, HashAlg::Gradient, 64, "Y8akRiR1zaiZXMFaxqhINZhUk2tmW6islfWmWAmrSbTw9DVHseHJxXF11mezZZkIykVYd0oVxjLC5Mphhq2sJPJUY/CUpGkmwrNxpbQqiiazIaVmrxKj6pIVrXJyqeZs7LlJU3SpZnIkmdVSriQnWa1JZFBakw9bhZykGVnnrdRXpdhYzbW9VFYsaVMcpRBVaR0pMzTpbJnlU1Y2pkRDxaMlGTKmxGZMnVBVtDnGbFWzEtWEactyZYbahorJJbFOqfRU3iitpsTNcCbTqNqgVnFmp1hN3iTTpOY8VGvapMGM4GhFKspsLJRLonFpTGxqbLOiajNkYk2o9eyqkHVjvBqFVcfwVuesmzVTzTZnTDMWz1LRmHXeZZdYVZNSJrhmJjOxNSeOM0WCMyt8ZVpNFZEtIpdWTc3MUVpiVlJJSdIRdqWFxUnGyilT09KpUaO5hydLNulkI5o2k6zspNuoxjnIikIaTbFK2mpVRBrzoU2sWLqtkmMZibzSma0iZ5mppbOZcxZVWIxNjSaz1lbbqlUkViKZTiJi0SRHEuVka1QN7exzF3IclQ2ZMneRksyKqS0yt9RNQuq2WWxzFpTQSYxZdCsT0FmbzM3JthKbcitMbtnEIjkyqqucpcqubaOpKbcihqJZY0VwOeQsU5thn6pq4rATtdEe2jTCkBqXhDI"),
+            (FilterType::Triangle, HashAlg::Mean, 8, "39wPfO//EZg"),
+            (FilterType::Triangle, HashAlg::Mean, 16, "V+395fXz/PbvoD8d+F8lP348/X7zHH57UWvBS8B738k"),
+            (FilterType::Triangle, HashAlg::Mean, 32, "L7uKzdeXE+zZp7e8M78T3hubB+ARnh670Pt4/9LaNA9+3BT9e+4AA/cNOwv3X/HhmIv9gYHfzz+RDz3uM5r9C3wopM/Gf+S/8kdqccNheDsDEvHTbp65t/23hplQMac1ATfGfBcejAnXsc4AlKjv+RHxB2kCc9Kd/Wvf8/zyR+A"),
+            (FilterType::Triangle, HashAlg::Mean, 64, "H4yrvUzA3/n/uQ7BjPh5cHc7PseN/4i9Y+o/5zsC+/XHw1+c9wfZhcPuHJ8mf7F7l9sz79oxjiOdib7HH4G478Wr3+UnBcluDSdGyOpMmm4HRrrNfnWnzwRr2uPmA87tAHOyz+CL7/fIco/92H/u20Lz3eMQP38SOrOZa3IO+YS+GpHzmiHx3bhb0vZx63N/wnNeZlDDafEL/7x9DAEOBQ5e46Tsj84Re6ftMPOcS1VG5a0Z09tnbT+1n5IbZwBcQMHxsCPwBISS402v+f8DxMDIfrd7vGmTDwBxcdjy78c/gdnI7YrI6QH3bQPpjfhon27MQ+ft5gkHD9nlE/9GoPAYiJzhXc+o9O/2kmTEX2Z4uM2XMe7eRS+wvDdUbvjnHOZ/dXwcN30F7t9hxj8APGf7SD7gC90f7/DH/Af/S5YnQAgPA/uenxoA7AOjVw8zPA6+fMPLb6Do/DnJqZ8vzvOzP4942IPL9f+u3Hzg50HZp2DbP0/5iwM1Bwtv7DuoAEA75jz48r0bUEwGnFDSP7tD7ECy2OoGr0veB8zBYwR72gPGfOQxAHJyZexyJwm6UnvE5rfZz+ttI0iGNDTD+xGjwf7+EYMaAwAD7DfWYzqYgYOBSHPiKx5wz59NQSbhEw7HBO/fTl/n8sp5VrBPvPT/jac/MMD8MeGMr3y+iPc"),
+            (FilterType::Triangle, HashAlg::Median, 8, "39wPfO//EZg"),
+            (FilterType::Triangle, HashAlg::Median, 16, "V+395fXz/PbvoD8d+F8lP348/X7zHH57UWvBS8B738k"),
+            (FilterType::Triangle, HashAlg::Median, 32, "L7uKzdeXE+zZp7e8M78T3hubB+ARnh670Pt4/9LaNA9+3BT9e+4AA/cNOwv3X/HhmIv9gYHfzz+RDz3uM5r9C3wopM/Gf+S/8kdqccNheDsDEvHTbp65t/23hplQMac1ATfGfBcejAnXsc4AlKjv+RHxB2kCc9Kd/Wvf8/zyR+A"),
+            (FilterType::Triangle, HashAlg::Median, 64, "H4yrvUzA3/n/uQ7BjPh5cHc7PseN/4i9Y+o/5zsC+/XHw1+c9wfZhcPuHJ8mf7F7l9sz79oxjiOdib7HH4G478Wr3+UnBcluDSdGyOpMmm4HRrrNfnWnzwRr2uPmA87tAHOyz+CL7/fIco/92H/u20Lz3eMQP38SOrOZa3IO+YS+GpHzmiHx3bhb0vZx63N/wnNeZlDDafEL/7x9DAEOBQ5e46Tsj84Re6ftMPOcS1VG5a0Z09tnbT+1n5IbZwBcQMHxsCPwBISS402v+f8DxMDIfrd7vGmTDwBxcdjy78c/gdnI7YrI6QH3bQPpjfhon27MQ+ft5gkHD9nlE/9GoPAYiJzhXc+o9O/2kmTEX2Z4uM2XMe7eRS+wvDdUbvjnHOZ/dXwcN30F7t9hxj8APGf7SD7gC90f7/DH/Af/S5YnQAgPA/uenxoA7AOjVw8zPA6+fMPLb6Do/DnJqZ8vzvOzP4942IPL9f+u3Hzg50HZp2DbP0/5iwM1Bwtv7DuoAEA75jz48r0bUEwGnFDSP7tD7ECy2OoGr0veB8zBYwR72gPGfOQxAHJyZexyJwm6UnvE5rfZz+ttI0iGNDTD+xGjwf7+EYMaAwAD7DfWYzqYgYOBSHPiKx5wz59NQSbhEw7HBO/fTl/n8sp5VrBPvPT/jac/MMD8MeGMr3y+iPc"),
+            (FilterType::Triangle, HashAlg::DoubleGradient, 8, "GUULgAM"),
+            (FilterType::Triangle, HashAlg::DoubleGradient, 16, "wsNEEjUyIw6uUoKUiKBEHAmZ"),
+            (FilterType::Triangle, HashAlg::DoubleGradient, 32, "iKiKIJrQNpIRMpZSjk6aK7OmBSdkRpUOry2YKeJoaCml7FoTiJSJpJWlMMFCVUPUhWOpplGtVTK1IzQGxkBFTEOpwqU"),
+            (FilterType::Triangle, HashAlg::DoubleGradient, 64, "kEnqaurZWG5kkZSOzdoqS83FgDpIQ0WpLFkOiy1JEqMpagqlLFfWcRlGrSlorK2oSrJcuETdppjI5oaqWM2lbAq7FOkjjdbKuRA3lVhgLStkPDibUcncWRfLspROofKMmpixJHpRIyxISeMkqlTVemjWZImoXNUlqahIzVStZTlGyXFsUCfOU8wmGyPlphmn6sUpZq9FZMqEQzZmYUEhZHNXZ+VpLqdUaVUTYVmlMilKMVVrZFYxsibRqpWypGwUZtmm1q3cPIxNVsZcRBJj1BpzcVa0cpYrc6aeNmLWrkAUjIskKhU5QjzTGHpmM41kYnSrOLIyRamzECktmSSmTazllsWZpLqs"),
+            (FilterType::Triangle, HashAlg::VertGradient, 8, "UpKUiWQcCZk"),
+            (FilterType::Triangle, HashAlg::VertGradient, 16, "WhOIlImklaEgxVMVhWGNIlGsVTXVIqSC1kZFTUOpwqE"),
+            (FilterType::Triangle, HashAlg::VertGradient, 32, "UCdOU8QmGiPlpjmn6tUpYi9FZMqEQjZmYUUhZGNeZ+VoJqM0SVUz4dGhMiFOMVVrZVSpkjaVapTihC6WLdgk3MnGnMxEUuNcWxRh1bJylkMz4p4mY9KqxDScjkUKVSkieNcYWjazjWZidKs4snJFKbMSaS2ZJKdNrGWW1Zmkuqw"),
+            (FilterType::Triangle, HashAlg::VertGradient, 64, "gpJVXi5ZzbORcjZNppkGG2ijKE7atc0qQPlNXk5m1SpheVFYCgMVRefQvZhhJJa8mRyyVGUsVCyZmBOzySwnNqlsU2mpeuzll00SUTkW1TiSm000mqZYVZLkTeYxpkpaMzRJtmaOOiuVTTapTi4yrZUbbbO6LGWslTi1E6cs1XWkuVzdntq4U6mVS1Kb1ogWxxB2MhtTY1rWNnarKB2HLpYq4e4eRq0kRsuehg0vJS6OJZNqMiIrHHysVU1yli1ld6o0M5JNim5zrWoSV9nJ7WoaY1PElhlJDFtizW1EtKlM2mlKZTScLaQUi8Js1ClpZSXRahpmlSG0iMnSVBzZZObksdq0ZG5b1ea6dpRSdnnZFi5WmeTZOWWTbBOZTMhFZDJqR0c9kanERZlbUxu10apPOz0dlq6VKY1OKS2GIpk7pmipdEEolRItS93WSjiWkjpKVabqnNoZXQk73ExmmjMSm4OUyGcTE7t5ZZakmHaaE7NipfBOT0lsG0tTjVWTzao6k1mrviqkM00tSZNuEiwfLeUlJWaOZi0Ol2NkEZRcOSW1x+jYRFUqKCbNJkUnxc6oNmE0STYuzoqaJRjhRAqWpScrMdmcPpqpAsNI85KnxGiqbqxl2tKWbApt7KE2lp1Skn2UsTBxiXKUDdOy6tTKcZUOnWRKTsu2xazIeKw"),
+            (FilterType::CatmullRom, HashAlg::Blockhash, 8, "zcYPaHZw0Pg"),
+            (FilterType::CatmullRom, HashAlg::Blockhash, 16, "lbH1ZDXhHHL3ke8AoJrlNl42nU8B3EwXeDpB08Cj2ts"),
+            (FilterType::CatmullRom, HashAlg::Blockhash, 32, "I88CzyWTU+m6o7S8M7xAnDu7J3kRjgep2Kcq29ZaJAYq3RVjeS8ihhdtGEr3ZdWogMjtwSDWzRm1PjjLM/q9DTwiqIvHN2wU44duIdVq+RuDEtDz5jyJq+2fDhFxELfVRLdubZME6lsVMQdngqov85XgD0hFNhlPqAP5Y8z6bfk"),
+            (FilterType::CatmullRom, HashAlg::Blockhash, 64, "H4yrlDSQvVNuFfTwjhlBdjcUHQNPcuq5aspvYys2Q/TMx+/s0C9Ex8KsGl9I77CJlwPW7Fgx1AeFjbX1Fgkq8sOr/uUFJMkvNgVKyvKMkiSbKPlNFmW1yExLPuJ3G8bdA3fqjmAq3ddY8i7s7FyGGxbf3gOQo38eHmGd+FIMoYCOGhGTXSWVtLlY9vYbSUVxVDteLkWaT5Dbrq6EbA56VQZKoizwG8Yguyf3JQXVnVFHtWIZM9Jjb321Vd97IYBYMOSw6ON8QoTTx8yvuf+n4IBMPuMC6OsTEwR7QfSV61cTUtmPZKvt+GC/RQbpnqliB2fFweKl46EKC9T1U9fiJOgYqQzDTc/Isu9W6hbk2WB59o0vcX2VBY+0PidRGHiGD2Zj6rSdZ4kl7tbIX5jAHBpXYJqCScXTouotPNn/CpanYAYNDdsOz5tyaAAit7s7HF6WN4dJa4mb/mlJKdUpnvK0tLfQWIMDl7bOUj0qRwNZrzBJH425Kws1Awh/d1uxGXC75nwffp4wGE+nnhDTOJpQOEy0/O5zrlkaJo1hY2R7WoFWPsB9MHcwRS3xFkmtWG70rr2ZCuwZAkzEPCbf31PDoPb+FJkZGh463TuWYuSw1HKCynNqand6+J2DQCexEIxHBOb7Cl3n+oj5g7AvmsH0x60mdOHOpWDNo9C1FfE"),
+            (FilterType::CatmullRom, HashAlg::Gradient, 8, "ykcBMjMiDq4"),
+            (FilterType::CatmullRom, HashAlg::Gradient, 16, "iKiqNJr4JpJTEoZGiEqasjWcRmeURoMtnC2gSWgprc0"),
+            (FilterType::CatmullRom, HashAlg::Gradient, 32, "kFjqaurZWm5kkZSOjcgqSs3FlLJIQ0WpLEkuyylLEqerakolLFWKE5nmrYlpqVikTtTmuNRH5prKxqSqWM0k6QajluuzmHaWWWElPWQ0PStQjVxZEcuMlWaLsoyKrJG0+lMjLkhJqySqXNdSatUkiape1yWpqFrNVK1FOUbJcWw"),
+            (FilterType::CatmullRom, HashAlg::Gradient, 64, "Y8akViRlzuiZXNNSxqhINJhck2tmU6qtlfWmWAmrybTg/DVFtePJ5XF11m2zRZkIykVYV0qdxjLC5Mpgho2sJPJUY/CVpGkmwrNxo7QqiiaxI5VmrRKj6pIVrXJyqeZsrDlJUnSp5FIkmdRWriRn2a1JZFBasytbhZykPRnnrcRXpdhYzbT9VFYsaVM9pVJRaR0pM3TZbJjlU1a2pmQDxaMlGXKmxWJMndFUvDnEbFW7MtWFacpyZYbaxsrJJbFOqfRUzimtptTNcCbTqNqgVnFnp1lN1CTTpOIcVWuapMGs4WhFKspsLJRLonVpTGxqbLKiajNkYk2o1eyqmHVjvlqFVcfQXses2zVTjTZjTDMWy1LRmHXeZJVZVZtSJrpmJjO1NSeOM02iMyt8ZVpNlZEtJpXWTc1MU9piVlJJadJRdqWFxUnGy2lT0tKpUau5liVLNmlkK5k2k6yspNuqzznJikI6TZFKWipVRhrzoU2mWLqtlmkZq7TS2a0idZmppbNdcxZV2oxNjSazxlbbqlUpViKZTiZi0WRFGuVke1QM7exzF9IclUmZEleRksyqqS0yt9RtS+u2WWzzkpfQyYxZVCuT0lmaxc3JtpLacitMasnEJjk6qqucpcoubaOpqbcihqJJY0VwOeQsU5thm6pq4rCRtdke2jTC0RiWhDI"),
+            (FilterType::CatmullRom, HashAlg::Mean, 8, "39wPfO9/EJg"),
+            (FilterType::CatmullRom, HashAlg::Mean, 16, "E+395XXz/PbvID8d8F4lP3483U7zHF5rMWvDS8F738k"),
+            (FilterType::CatmullRom, HashAlg::Mean, 32, "L7OKz9WXE+jZp7W8M71T2huLJ+QRnh670Pt439baNA9+2BT9ee4CA/cNOwv/X9HhmIr9gYHfzj+VDyzuM5r5CXwopMvGP+S+8sdqYcNoeDsDEvHTbp65p/23pplQMac1ATfGfJcajAnVsY4AlKhP+RHxB2kCM9Kf+WvL+9zyR+A"),
+            (FilterType::CatmullRom, HashAlg::Mean, 64, "H4yrvUzA3/v/uQ7BjLhRYHe/PsfN/oi9Y+o95zsC+/THw0+c9IvZhcPuHJ1mf7F7Fdsz79oxjiOdibzXHoGo78Wr3uUnBcFuHSZGyOhMGm4HRrhNenWnzwQr2uPmA87tAHOyz+Cr7ffJdo/92H/u20Lz3eMQP38SOjOJa3MO+YSuGpHzmiHx3bhb0vZx63NX0nNeZlHDabAb/qx9jAEOBQZao6Tsj84Ze6ftMHOcC1VG5awZ09tnbT+1n5IbZwBcQMHxsCPwhISS402v6b8DxsDIbrd7vGmTDwBxcdjy78d/wtnI7YrIaCH3bAPJzfhon27MQ+7p5gkXD9nlE+9CoPAYqZzhWc+o9Ov2mmzEX2JpsM2HMe7eRS+wvDfUbrjnXGZ/dWwcN30F7t9Bxx7APGPbSD6gC90f7/DH/E/fS5anSAgNBfue2hMA7AMjVw8zPA6+fMNKb6Do/DnJqZ8vzvOzP4942IPL9d/u3Hzg50FZo2TbP0/5iwM1Bwtv7BuoCkA75nzw8pkbUEwGnFDSP7tD7ECy3KoGr0neJ8xFYkR72gPGfOQxADIyZexyJom6QnvEprfZ3+5to1iGNDTD2xGjwf7+EYMaCxgD7TeWYy6ZgZOBSHPiKl5wy59NQSbhEg7HBG/fTl/n8sp5VrBvuNTfhacvMMD8MemMr3C+iPc"),
+            (FilterType::CatmullRom, HashAlg::Median, 8, "39wPfO9/EJg"),
+            (FilterType::CatmullRom, HashAlg::Median, 16, "E+395XXz/PbvID8d8F4lP3483U7zHF5rMWvDS8F738k"),
+            (FilterType::CatmullRom, HashAlg::Median, 32, "L7OKz9WXE+jZp7W8M71T2huLJ+QRnh670Pt439baNA9+2BT9ee4CA/cNOwv/X9HhmIr9gYHfzj+VDyzuM5r5CXwopMvGP+S+8sdqYcNoeDsDEvHTbp65p/23pplQMac1ATfGfJcajAnVsY4AlKhP+RHxB2kCM9Kf+WvL+9zyR+A"),
+            (FilterType::CatmullRom, HashAlg::Median, 64, "H4yrvUzA3/v/uQ7BjLhRYHe/PsfN/oi9Y+o95zsC+/THw0+c9IvZhcPuHJ1mf7F7Fdsz79oxjiOdibzXHoGo78Wr3uUnBcFuHSZGyOhMGm4HRrhNenWnzwQr2uPmA87tAHOyz+Cr7ffJdo/92H/u20Lz3eMQP38SOjOJa3MO+YSuGpHzmiHx3bhb0vZx63NX0nNeZlHDabAb/qx9jAEOBQZao6Tsj84Ze6ftMHOcC1VG5awZ09tnbT+1n5IbZwBcQMHxsCPwhISS402v6b8DxsDIbrd7vGmTDwBxcdjy78d/wtnI7YrIaCH3bAPJzfhon27MQ+7p5gkXD9nlE+9CoPAYqZzhWc+o9Ov2mmzEX2JpsM2HMe7eRS+wvDfUbrjnXGZ/dWwcN30F7t9Bxx7APGPbSD6gC90f7/DH/E/fS5anSAgNBfue2hMA7AMjVw8zPA6+fMNKb6Do/DnJqZ8vzvOzP4942IPL9d/u3Hzg50FZo2TbP0/5iwM1Bwtv7BuoCkA75nzw8pkbUEwGnFDSP7tD7ECy3KoGr0neJ8xFYkR72gPGfOQxADIyZexyJom6QnvEprfZ3+5to1iGNDTD2xGjwf7+EYMaCxgD7TeWYy6ZgZOBSHPiKl5wy59NQSbhEg7HBG/fTl/n8sp5VrBvuNTfhacvMMD8MemMr3C+iPc"),
+            (FilterType::CatmullRom, HashAlg::DoubleGradient, 8, "GUUKgAM"),
+            (FilterType::CatmullRom, HashAlg::DoubleGradient, 16, "ysdFMnUyIwysUoqUiaRElCmZ"),
+            (FilterType::CatmullRom, HashAlg::DoubleGradient, 32, "iKiKMJr4NpJRspZSjE6aKrOaBSVkRpUKjy24KeBpbCmlzVoTiJSJpJWlMMlCVUPUjWOrplGtVTK1ozCG1kBFTEOrwqE"),
+            (FilterType::CatmullRom, HashAlg::DoubleGradient, 64, "kEjqaurZWm5ksZSOzdpqWs3FkDJIU0WpLEkOyy1JEiOpagqlLVXWVBlGqQlpra2oSqJeuETdppDIZoaqWM2lbA66FOkjrdbKuRAllVhkLSlkPDmbUclcWRfLsrROodKMipixNHpRIyxIS+ckqlTXWmjWZImqXlYlqalazVStZTlCyXFsUCdOU8wmGivlphGn6pUpYi9FZMqEQzZmYUEhZHNXZ+loLqdUaVUXYVmlMilKMVVpZFY5sjfVqoWypGwWJpmm163cPIzPVtJMRBJjlBtzcVa0cpYrc6KeNmLSrshUzIskqhUpQjjXWFpms41kanSrOLIyRamzESktmSSmTaxlls2ZpLqs"),
+            (FilterType::CatmullRom, HashAlg::VertGradient, 8, "UpqUieQUCZk"),
+            (FilterType::CatmullRom, HashAlg::VertGradient, 16, "WhOIlJmklaEgxVNVhemtIjmsVz2VIqSD1kZFSEOrwqE"),
+            (FilterType::CatmullRom, HashAlg::VertGradient, 32, "WCdOU8wmGiPlpjGn6tUpYi9FdMqEQjRmcUUhZGNeZ+NoJqM0aVU36dGhMilOMVVrZVS5kjaFahTilK5WLdk0lMnGmM5EEuNcWxRh1bJytkMxqp4ma9KqxHWcjmyKVWkiOtVYWjazjWZqNKs4snJFKbMRaS2ZJKdNrGWWzZmkuqw"),
+            (FilterType::CatmullRom, HashAlg::VertGradient, 64, "ihJVWi5ZzbORcjZNZpkGG2ijKE6atO0qQKlNXk5m1SpheVN4ChMVRffUvZhhpJasmRSyVOUsVCyZmDOzySinNqlsUWmpeuzFt00SUTkWlThSm200mqZYVdL2zfaxpkpaMzRJtmaOKiuVTDapSuoyrZ8bbbO6LGWulTi1Eqcs13Vkudzdnto4W6mVS1Kb1ogWxxRWMhtbI1rWNjarKB2HrpIq6e4WVo0kVsuehgkrJS+OJZNqMiIrHGyuVU2yti1tV6o0M5JNim5jrWoSV9lJ7SoaY1PEkllJDFsizWlktKlc2mVKRTScLaQUisJu1ClpZSXVahpmlSG0iM3S1BrZZqbUsdq2bGZZ1ea6dpRTNnnbFi5WmeTZOWWTbBPZTMhFZDJ6RUY8kanERZlKUxu1UapPuz0dlqq1KY1OqS2mIpk7pmipdGkolVItS93WSjiWmjJKVabqvtpZXQka3Exm2jMSG4OUyFcRE7tpZJakmDaaE7NipVJOT0lsm0tTjVWTzao6k1mrmiqkM00tSZNqEiifLWUlpVaOZi2Ol2NkE5RcOSW1x+jIRFUqKCbNJkUnzc6oNnE0STYuzsqaJRjhRAqWpSYrMdmMHpqpAsNI85LnxGipbixF29LWZAp9raF0lp1S0n2UsTDziXKUDdOy6tTKWZUOnWRKTsu2xazMUK4"),
+            (FilterType::Nearest, HashAlg::Blockhash, 8, "zcYPaHZw0Pg"),
+            (FilterType::Nearest, HashAlg::Blockhash, 16, "lbH1ZDXhHHL3ke8AoJrlNl42nU8B3EwXeDpB08Cj2ts"),
+            (FilterType::Nearest, HashAlg::Blockhash, 32, "I88CzyWTU+m6o7S8M7xAnDu7J3kRjgep2Kcq29ZaJAYq3RVjeS8ihhdtGEr3ZdWogMjtwSDWzRm1PjjLM/q9DTwiqIvHN2wU44duIdVq+RuDEtDz5jyJq+2fDhFxELfVRLdubZME6lsVMQdngqov85XgD0hFNhlPqAP5Y8z6bfk"),
+            (FilterType::Nearest, HashAlg::Blockhash, 64, "H4yrlDSQvVNuFfTwjhlBdjcUHQNPcuq5aspvYys2Q/TMx+/s0C9Ex8KsGl9I77CJlwPW7Fgx1AeFjbX1Fgkq8sOr/uUFJMkvNgVKyvKMkiSbKPlNFmW1yExLPuJ3G8bdA3fqjmAq3ddY8i7s7FyGGxbf3gOQo38eHmGd+FIMoYCOGhGTXSWVtLlY9vYbSUVxVDteLkWaT5Dbrq6EbA56VQZKoizwG8Yguyf3JQXVnVFHtWIZM9Jjb321Vd97IYBYMOSw6ON8QoTTx8yvuf+n4IBMPuMC6OsTEwR7QfSV61cTUtmPZKvt+GC/RQbpnqliB2fFweKl46EKC9T1U9fiJOgYqQzDTc/Isu9W6hbk2WB59o0vcX2VBY+0PidRGHiGD2Zj6rSdZ4kl7tbIX5jAHBpXYJqCScXTouotPNn/CpanYAYNDdsOz5tyaAAit7s7HF6WN4dJa4mb/mlJKdUpnvK0tLfQWIMDl7bOUj0qRwNZrzBJH425Kws1Awh/d1uxGXC75nwffp4wGE+nnhDTOJpQOEy0/O5zrlkaJo1hY2R7WoFWPsB9MHcwRS3xFkmtWG70rr2ZCuwZAkzEPCbf31PDoPb+FJkZGh463TuWYuSw1HKCynNqand6+J2DQCexEIxHBOb7Cl3n+oj5g7AvmsH0x60mdOHOpWDNo9C1FfE"),
+            (FilterType::Nearest, HashAlg::Gradient, 8, "xiVGUhUpVdk"),
+            (FilterType::Nearest, HashAlg::Gradient, 16, "tGiWidqorTWmitLRDk0rl6dya1KlNtVqVVWijqq02vo"),
+            (FilterType::Nearest, HashAlg::Gradient, 32, "VGryuLXKCqWFb1UW5hJbmZltWuor1YYu6pQmKSqtM7MqVduYUtWata+12isqq2YrZlXa1FqmVtWcjvBKSi7dtNxW1WqSnTKrTVMaNbtJKmOo7hhT1qrq0nYim6zZraVcS5OVq1ubqqTTiFRZUUyVlK2qlWpYpbrIe3aVStcppLQ"),
+            (FilterType::Nearest, HashAlg::Gradient, 64, "cnK1KmUl1S5WqslSZisRVnMW52JrdcnsWLWQS4oqTaWRkiVVSbKpLC0Vp3ApKy3WTZmyBlJVwqRXdEqp10qsZrKWw1Y1bVvLlBItq6WM8yVUmyQvmcooq5UUrXJGreesrKpUW1UI93U1MZW2qqS0yblWlfXWuitRpVYtjZW0MZVhWdkVrTajDlGnKmcttavcYiyqWnG1UrxFWW6bKiyvlXMXqUJyS2tZvZN6rumkWIMzsVRUUZNmTZfc0oVKNbpq7bRWSiuZNlfNUyvNqsI2VVZni2o2STlVqjKLonVpYZTs0kplyeZqLZdKZVpqZq0+LDtWKa100myqrlqzkU4to71GTbfocM0IW1UoTbWjbNUWykRUWVU1pVZJVUlFsWolpjWpKKoMN20iRaIy815VnbQtsRVpTUsldJWqNApbtpJF1axP003nvCkl0mZ9daVpZ23LjGFKNWoqTSbLVJuG1CWVqmJrJlU0s6pNxnKaaS0rYqqkh1Zb88oW2afyM5kvlLqYVbSLcswapYaVTLSxoUqlVWurWErOUaRRq6txS1k1bcljM5vbirwvKlWqONWSqSV3tyxV47a0WFFaRrguTWhaxW4bNVrdSVTTVnqjIqpSbFupw6jT0hq3bZZrWdNMceUxxaUbJVVWW5wsU9AnWSriojSzM3VS0rSZl1W2yrE"),
+            (FilterType::Nearest, HashAlg::Mean, 8, "t4VWBIk+/3o"),
+            (FilterType::Nearest, HashAlg::Mean, 16, "ToXa9j68DVUhUsnrqUJ+u8XMn0w1DopUjxGEy9lFCPM"),
+            (FilterType::Nearest, HashAlg::Mean, 32, "L6inPSfBP+Vpvsb0n/4Muxnso8o1CfZnWV8u6SXqcqS0BRAeiCpqs7pMOmHzktMl6u1QkOeDDdKP0F1cgpAyIXQlbumXf9o3sp3Lfsk2BktkEpHccEfp1pTJbKIGumRXfcFjrH1JurgExWnQBwZCn8RjwO0zQZKJOwm/SnSCMqk"),
+            (FilterType::Nearest, HashAlg::Mean, 64, "S6IZmWDCkSDU6RbSmokwFNU5Fgex24jsLgIHyBmsSa3mQD9KxvWrLNL023G0mTnWl/E3Tx9LjqAXAelnL7G877Qiby35kFPY3WJhzCDexiXDQvYXMBYgqoHxTPxC3YepYTU3rTim5mVYdMe54+WkyViX/MyPFn9Xe2rx56YK4Ze6yBeqCCSmfoB9HkaptKvZBfhJKVXU0KAzv+gppdAsHzUqk9j8zmoYHkU9QhTnWJ6O0/XNctpEXU021LeL5TBK8ZHyVPPwdsbY6zNrofok1WnO7adM3HvBKYIxUEfF4xW/4tmGpZdqb1c2tg1hn7hwnBVBk9xIw0hrOLMlsvcvorAgyqN1wI05tN+/kCzAbIVMY0XEcbcFjSqxNV6MMAplxqUSeU5XJm0cYdcoy51wHGYQw/67NM9nf9XiuJH/9gMHVSATyVzEsZWoLUPo5YTrZsyacJ+J98pCZGWrOJuPhECTj6ya0cfx1lY/zD1gYz07HxlxYT9T4spzo1HZRDvuJsfK3niR4hheYQ1V4jChoTvAtKnR0ciIgMtOPeah2xNAwoJyu+fYgMYQ2WARMZ0Cae2RJlLIjvZI7is/IQcuGUJX8r7r0BIRsMVZ8Iw85oMSY5znCHP30lz6HjcYVN9JeDL9PLm+f8XAfsM43JVnURkajD2WoMVWrxxPClS+m7M"),
+            (FilterType::Nearest, HashAlg::Median, 8, "t4VUBIk+f3o"),
+            (FilterType::Nearest, HashAlg::Median, 16, "ToXa9j68DVUhVsvrqUJ+u8XMn0w1DopUjxGEy9lFCPM"),
+            (FilterType::Nearest, HashAlg::Median, 32, "L6inPSfBP+Vpvsb0n/4Muxnso8q1CfZnWV8+6SXrcqS0BRAeyCpqt7pMOmHzktMl6u1QkefDDdKP1F1cgpAyIXQlbumXf9o3sp3Lfsk2Bkt0EpHccEfp1pTJbKoGumRXfcFjrH1JurgExWnUBwZCn8RjwO2zQZKJOwm/SnSCMqk"),
+            (FilterType::Nearest, HashAlg::Median, 64, "S6MZnWDCkSDV6xbS2okwFNU5Fgex24jsLgIHyBmsSa3mQD9KxvXrLNL023G1mTnWl/E3Tx9LjqAXEelnL7G877Qiby35kFPY3WJpzCDexiXLQvYXMBYoqoHxXPxC3YepYTU3rTim5mVYdMe54+WkyViX/MyPFn9Xe2rx5+YK4Ze6yBeqCCWmfoR9HkaptKvZBfhJKVXU0KEzv+kppdAsHzUqk9z8zmoYnkU9QhTnWJ6O0/XNctpEXU021LeL5TBK8ZHy1PPwdsbY6zNvqfok1WnO7adM3HvBKYIxUEfF5xW/4tuGpZdqb1c2tg1hn7hwnBVBk9xIw0hrOLMls/cvorAgyqN1wI05tN+/sGzAbIXMY0XEcbcFrSqxNV6MMgpl5qUSe05XJm0cYdcoy91wHGYQw/67Nc9nf9XiuJH/9gMHVSBTyVzMsZWoLcPo5YXrZsyacJ+J98pCZGWrOJuPhECTj6ya0cf11lY/zP9gYz07HxlxYT9T4spzo1HZRDvuJsfK3niR4hheYQ1V4jChoTvAtKvR0ciIgMtOPeeh2xNA4oJyu+/YgMYQ2WAxMZ0Cae2RJlLIjvZI7is/IQc+GUNX8r7r0BIRsM1Z8Iw85oMSY7znCHP30lz6HjcYVN9JeDL9PLm+f8XAf8M43JVnURkajD2WoMVWrzxPClS+m7M"),
+            (FilterType::Nearest, HashAlg::DoubleGradient, 8, "tb9/VXo"),
+            (FilterType::Nearest, HashAlg::DoubleGradient, 16, "uGZJtWu5QlXvqFatNap2lKm2"),
+            (FilterType::Nearest, HashAlg::DoubleGradient, 32, "VPem9RZPl5NJ7NRu2l6LR25ULVaqKddZajKVUZukuaza+rKqDFFtplO3a6lqtklTqkysJnVSVItUKVt3t8xUilrJVcw"),
+            (FilterType::Nearest, HashAlg::DoubleGradient, 64, "nqrUZlrFTMttVSXNqzEqUaSOxqpmdFsrjJHKqSznGLMUbWp2RllTkrp0rWnKq3U5j5KULV1Bo7xqRvammYhVk1tj3Voqx6RYchJOjVxmq6qVMauaVg1WWNa1lpQ1pmSpLNqN6iXVCFNISZRdc1gRMhrVlSytqpVqWKW6yHt2lUrXKaS0qXSZamNRTVVFtxlF6YyX1fNMtSrhSiSqYZpqVNGZdmalYy9WtdWsiSSFGlppmlRtyNRakipJusVW1irVU9GkS3XtcYlRVexEllRlNYo3UU41Wmt1WKmqFVOSLbWxNFo9LJMt2jUndetVscRVVLk6axOrcitXQaprXVe2x5TK0VMpmcOy"),
+            (FilterType::Nearest, HashAlg::VertGradient, 8, "6lSVq6naSlo"),
+            (FilterType::Nearest, HashAlg::VertGradient, 16, "SlRKoioRXZNWKdkylBR7G12ZQ+OhkWtq+5ZR6dplVcw"),
+            (FilterType::Nearest, HashAlg::VertGradient, 32, "XbRUdaRS9SnMiirTrlSlbl2jpiKp2+bqppy4lcqaTpWq1uoSW9Uq03qr2k26rVVT58yqlUqsVUpuS3OVbto0qs3YvVVVKa2q2SW6TKUqK0c1p5ktmtGl1UlKbBkwnbJVWdqarCpTWW51yjqLkspkQ1dBqmtdV7bHlMrRUymZw7I"),
+            (FilterType::Nearest, HashAlg::VertGradient, 64, "sjx1EiszRVlHbk1LtIoklVnWJEqmtamtaiZlTqRi8sgdjUVde56iU6VSLSqL1lWboXWabbU4uimdqVeX3K0usqdqUVIXVUk1tCSTkxxSiWVYKrY2NTpFuu5UjXZbVc3qLVU5y2TOqK3VKharKrZavNVZpUmpa9MgtKkyM66dxYq0kVWVltUquildpnqp1oyo41uxc2ySTk9VqDaZtVSqShNlaUqSWiXZs0KVRjVtlZSqpTKqcjKpmSxCktRYUlV1Nko07ZpRz2Q6lXmWl2TVzEu7RG+mUmldTNuczW5uxLlV6e3KvE3JSuZ6qprbtDZLco1UEpOiOVPFuqvS1GzVUQpL+qql7pbYFJMqLdfaWknqVqdUU6xKu2e0jNM0RZmrFhauyia9VKmVSbaSXMmK0cCoda0sWUu1JN2YnFejilmmKmmp1tWttHqxke1UW9mWstq6KgTXnprJTWKrtSRXm6jWltVWlDeVSIgsJVUUC1bSkpWm6bNWTatOrUnyZVVZppZilRmqKs8gO6UYNltJqqqdfL0oSW0+S6WUrJlmlJyV2SI1z0i6xdZbKXNGVNsSZc6Yvpc1TVKq0WpWZYo1xk0VmSFTpMqalsxM2lZNKlOmxrTrZCxyVlSXZ5egTsWojJmWjcpizXVTrbRdt61CqlbKVNVo405faua0zqNqVpc"),
             (FilterType::Gaussian, HashAlg::Blockhash, 8, "zcYPaHZw0Pg"),
             (FilterType::Gaussian, HashAlg::Blockhash, 16, "lbH1ZDXhHHL3ke8AoJrlNl42nU8B3EwXeDpB08Cj2ts"),
             (FilterType::Gaussian, HashAlg::Blockhash, 32, "I88CzyWTU+m6o7S8M7xAnDu7J3kRjgep2Kcq29ZaJAYq3RVjeS8ihhdtGEr3ZdWogMjtwSDWzRm1PjjLM/q9DTwiqIvHN2wU44duIdVq+RuDEtDz5jyJq+2fDhFxELfVRLdubZME6lsVMQdngqov85XgD0hFNhlPqAP5Y8z6bfk"),

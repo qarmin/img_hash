@@ -2,12 +2,14 @@
 extern crate criterion;
 
 use criterion::{BenchmarkId, Criterion};
-use image::{ImageBuffer, Rgba};
 use image_hasher::{HashAlg, HasherConfig};
 use rand::rngs::SmallRng;
 use rand::{Rng, SeedableRng};
 
-type RgbaBuf = ImageBuffer<Rgba<u8>, Vec<u8>>;
+#[cfg(not(feature = "imagia"))]
+type RgbaBuf = image::ImageBuffer<image::Rgba<u8>, Vec<u8>>;
+#[cfg(feature = "imagia")]
+type RgbaBuf = imagia::Image;
 
 #[expect(clippy::uninit_vec)] // Safe because we immediately fill the buffer.
 fn gen_test_img(width: u32, height: u32) -> RgbaBuf {
@@ -21,7 +23,15 @@ fn gen_test_img(width: u32, height: u32) -> RgbaBuf {
     let mut rng = SmallRng::seed_from_u64(0xc0ffee);
     rng.fill_bytes(&mut buf);
 
-    ImageBuffer::from_raw(width, height, buf).expect("buffer length should be correct")
+    #[cfg(not(feature = "imagia"))]
+    {
+        image::ImageBuffer::from_raw(width, height, buf).expect("buffer length should be correct")
+    }
+    #[cfg(feature = "imagia")]
+    {
+        imagia::Image::from_u8(width, height, imagia::ColorType::Rgba, buf)
+            .expect("buffer length should be correct")
+    }
 }
 
 fn bench_functions(c: &mut Criterion) {
