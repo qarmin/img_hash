@@ -7,15 +7,15 @@ use std::env;
 
 use image_hasher::HasherConfig;
 
-#[cfg(not(feature = "imgalifier"))]
+#[cfg(not(feature = "imagia"))]
 fn open_image(path: &str) -> Result<image::DynamicImage, String> {
     image::open(path).map_err(|e| format!("failed to open {path}: {e}"))
 }
 
-#[cfg(feature = "imgalifier")]
-fn open_image(path: &str) -> Result<imgalifier::Image, String> {
+#[cfg(feature = "imagia")]
+fn open_image(path: &str) -> Result<imagia::Image, String> {
     let bytes = std::fs::read(path).map_err(|e| format!("failed to read {path}: {e}"))?;
-    imgalifier::decode(&bytes).map_err(|e| format!("failed to open {path}: {e}"))
+    imagia::decode(&bytes).map_err(|e| format!("failed to open {path}: {e}"))
 }
 
 fn main() -> Result<(), String> {

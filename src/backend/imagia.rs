@@ -1,13 +1,13 @@
 use std::borrow::Cow;
 
-use imgalifier::ops::{Filter, Luma, to_8bit};
-use imgalifier::{ColorType, Pixels};
+use imagia::ops::{Filter, Luma, to_8bit};
+use imagia::{ColorType, Pixels};
 use serde::{Deserialize, Serialize};
 
 /// Grayscale 8-bit image used internally by the hashing algorithms.
-pub type GrayImage = imgalifier::Image;
+pub type GrayImage = imagia::Image;
 
-/// Filters available for resizing images in the `imgalifier` backend.
+/// Filters available for resizing images in the `imagia` backend.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum FilterType {
     /// Nearest neighbor
@@ -36,7 +36,7 @@ impl From<FilterType> for Filter {
 
 /// Shorthand trait bound for APIs in this crate.
 ///
-/// Currently only implemented for [`imgalifier::Image`], of any color type and bit depth.
+/// Currently only implemented for [`imagia::Image`], of any color type and bit depth.
 pub trait Image: 'static {
     /// The equivalent owned image type for this container.
     type Buf: Image + DiffImage;
@@ -73,7 +73,7 @@ pub trait DiffImage {
     fn diff_inplace(&mut self, other: &Self);
 }
 
-fn as_8bit(img: &imgalifier::Image) -> Cow<'_, imgalifier::Image> {
+fn as_8bit(img: &imagia::Image) -> Cow<'_, imagia::Image> {
     if img.as_u8().is_some() {
         Cow::Borrowed(img)
     } else {
@@ -81,7 +81,7 @@ fn as_8bit(img: &imgalifier::Image) -> Cow<'_, imgalifier::Image> {
     }
 }
 
-impl Image for imgalifier::Image {
+impl Image for imagia::Image {
     type Buf = Self;
 
     fn dimensions(&self) -> (u32, u32) {
@@ -116,7 +116,7 @@ impl Image for imgalifier::Image {
     }
 }
 
-impl DiffImage for imgalifier::Image {
+impl DiffImage for imagia::Image {
     fn diff_inplace(&mut self, other: &Self) {
         Self::diff_inplace(self, other)
             .expect("diffed images must be 8-bit with the same size and color type");

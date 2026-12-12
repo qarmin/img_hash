@@ -1,9 +1,9 @@
 //! A crate that provides several perceptual hashing algorithms for images.
 //! Supports images opened with the [image] crate from Piston (default `imagers` feature)
-//! or decoded with [imgalifier] (`imgalifier` feature).
+//! or decoded with [imagia] (`imagia` feature).
 //!
 #![cfg_attr(
-    not(feature = "imgalifier"),
+    not(feature = "imagia"),
     doc = r#"
 ```rust,no_run
 use image_hasher::{HasherConfig, HashAlg};
@@ -24,13 +24,13 @@ println!("Hamming Distance: {}", hash1.dist(&hash2));
 "#
 )]
 #![cfg_attr(
-    feature = "imgalifier",
+    feature = "imagia",
     doc = r#"
 ```rust,no_run
 use image_hasher::{HasherConfig, HashAlg};
 
-let image1 = imgalifier::decode(&std::fs::read("image1.png").unwrap()).unwrap();
-let image2 = imgalifier::decode(&std::fs::read("image2.png").unwrap()).unwrap();
+let image1 = imagia::decode(&std::fs::read("image1.png").unwrap()).unwrap();
+let image2 = imagia::decode(&std::fs::read("image2.png").unwrap()).unwrap();
 
 let hasher = HasherConfig::new().to_hasher();
 
@@ -45,7 +45,7 @@ println!("Hamming Distance: {}", hash1.dist(&hash2));
 "#
 )]
 //! [image]: https://github.com/PistonDevelopers/image
-//! [imgalifier]: https://github.com/qarmin/imgalifier
+//! [imagia]: https://github.com/qarmin/imagia
 #![deny(missing_docs)]
 #![cfg_attr(feature = "nightly", feature(specialization))]
 
@@ -136,7 +136,7 @@ pub struct HasherConfig<B = Box<[u8]>> {
     width: u32,
     height: u32,
     gauss_sigmas: Option<[f32; 2]>,
-    #[cfg_attr(not(feature = "imgalifier"), serde(with = "backend::SerdeFilterType"))]
+    #[cfg_attr(not(feature = "imagia"), serde(with = "backend::SerdeFilterType"))]
     resize_filter: FilterType,
     dct: bool,
     hash_alg: HashAlg,
@@ -571,10 +571,10 @@ mod test {
 
     use super::{FilterType, HashAlg, HasherConfig, ImageHash, InvalidBytesError};
 
-    #[cfg(not(feature = "imgalifier"))]
+    #[cfg(not(feature = "imagia"))]
     type RgbaBuf = image::ImageBuffer<image::Rgba<u8>, Vec<u8>>;
-    #[cfg(feature = "imgalifier")]
-    type RgbaBuf = imgalifier::Image;
+    #[cfg(feature = "imagia")]
+    type RgbaBuf = imagia::Image;
 
     #[expect(clippy::uninit_vec)] // Safe because we immediately fill the buffer.
     fn gen_test_img(width: u32, height: u32) -> RgbaBuf {
@@ -588,13 +588,13 @@ mod test {
         let mut rng = Xoshiro256PlusPlus::seed_from_u64(0xc0ffee);
         rng.fill_bytes(&mut buf);
 
-        #[cfg(not(feature = "imgalifier"))]
+        #[cfg(not(feature = "imagia"))]
         {
             image::ImageBuffer::from_raw(width, height, buf).unwrap()
         }
-        #[cfg(feature = "imgalifier")]
+        #[cfg(feature = "imagia")]
         {
-            imgalifier::Image::from_u8(width, height, imgalifier::ColorType::Rgba, buf).unwrap()
+            imagia::Image::from_u8(width, height, imagia::ColorType::Rgba, buf).unwrap()
         }
     }
 
@@ -693,7 +693,7 @@ mod test {
         let image_buffer = gen_test_img(256, 256);
 
         let mut expected_hashes: Vec<(FilterType, HashAlg, u32, String, String)> = Vec::new();
-        #[cfg(not(any(feature = "fast_resize_unstable", feature = "imgalifier")))]
+        #[cfg(not(any(feature = "fast_resize_unstable", feature = "imagia")))]
         #[rustfmt::skip]
         let data = &[
             (FilterType::Lanczos3, HashAlg::Blockhash, 8, "zcYPaHZw0Pg"),
@@ -817,7 +817,7 @@ mod test {
             (FilterType::Gaussian, HashAlg::VertGradient, 32, "QCZOU8wmGyPt5jnn6sUp4i9FZMqEQzRmcUEjZGNOZ+VoJqd0SVUzYdGlMiFOMRVjZVSpkzaVapTilC6eLdg0nMnGnMxEEuNcWxRh1LJylkMz4p4mY9KqxHScjkSAVTliOJcYWjaziWZiMKk4snJhKbMSay2JJKdNrCWWzZmku+w"),
             (FilterType::Gaussian, HashAlg::VertGradient, 64, "gpJVXiZZzLORcjZN5pkGO2jjKE7aFE8qQPltXk5m1SpheVlYCgMXxefQvZhhJpasmRyz1OUsVDyZmDOzySwmNulMU3mpOszlt00SUTkW/TiSm000miZYX5KmTeYxpkpaMzxJtmeOOiuRTDa5TiwyrZ8bbbO6LGWsFDi1EzY8nXWkudzdHtw4U6mVS1Kb1ogWxzB2MhtTI1rGNnaqKB2HLpYi4e4eRo0kRsuehg0vJQ7OJZNqMiIjHHwsFU2yli1td6o0M5ZNim9zrGIzR9nJ6SoaY1PEkhlJDFsizW1ktKlM2mnKZTScLaQUi0JsxClhZSXRahpmlSHkjMnS1B7ZZObksdK0Zm5Z1+S4dpRzNnlZFg5WmfTYOWWSbBMZXNhNZDJ4R0c8kenERZkbUxu10S5POz0dlq6VKY1OOT2GJpk7pmi5dEFolRMtS93WSjiWmjlKVabqvNIZXQlb3Exm2jMSGcOUyGOTE7txZZbkWDaaEzNi5/BOT0lsM0NTjVSTzao7g1mr3jqkMw0tSZNuEiwfLeVhJWaeZj0Ol2NkM5RcOSW1x+zYRFUqKCbNJkknzc4oNmE2yTYuxoqeJRjhRAqWpSYrOfGcHpqpAsNM85LjxGiqZqxh0tLWZAp97KE0kp1Tkn2VsTDxiHOcDcMyatTKcZUPnWRORstyxazMcK4"),
         ];
-        #[cfg(all(feature = "fast_resize_unstable", not(feature = "imgalifier")))]
+        #[cfg(all(feature = "fast_resize_unstable", not(feature = "imagia")))]
         #[rustfmt::skip]
         let data = &[
             (FilterType::Lanczos3, HashAlg::Blockhash, 8, "zcYPaHZw0Pg"),
@@ -941,7 +941,7 @@ mod test {
             (FilterType::Gaussian, HashAlg::VertGradient, 32, "QGZOU8wmGyPt5jnn6sVp4i9FZMqEQzRmYUEjZGNOZ+VoJqd0SVUzYVGhMiFOMRVjZVSpkzaVapTikC6eLdg0nMnGnMxEEuPcWxRh1bJylkMz4p4mY9KqxHScjkSAlTliOJcYWjaziWZiMKk4snJhKbMSay2JJKdNrGWWzZmku+w"),
             (FilterType::Gaussian, HashAlg::VertGradient, 64, "ghJVXiZZzbORcjZN5pkGO2jjKE7aFE8qQPltXk5m1SpheVlYCgMXxefQvZhhJpasmRyz1OUsVDyZmDMzySwmNulMU3mpOszlt00SUTkW/TiSm000miZYX5K2TeYxpkpaMzxJtmeOOiuRTTa5TiwyrZ8bb7O6LGWsFDi1EzY8nXWkuNzdHtw4U6mVS1Kb1ogWxzB2MhtTI1rGNnaqKB2HLpYi4e4eRo0kRsuehg0rJQzOJZNqMiIjHGwoFU2yli9td6o0M5JNim9zrGIzR9nJzSoaY1PEkhlJDFsizW1ktKlM2mHKZTScLaQUi0JsxClhZSXRahpmlSHkiNnS1B7ZZMbksdK0ZmxZ1+S4dpRzNnlZFg5WmfTYOWWSbBMZXNhNZDJ4R0c8kenERZkbUxu10S5POz0dlq6VKY1OOT2GIpk7pmj5dGFolRMta93WSjiWmjFKVbbKvNIZXQlb3Exm2jMSG8OUyGcTE7txZZbkWDaaEzNi5/BOT0lsM0NTjVSTzao7g1mrzjqkMw0tSZNuEiwfLeVhIWaOZj0Ol2NkE5RcOSW1x+zYRFUqKCbNJkknzc4oNmE2yTYuxoqeJRjhRAqWpSYrMfGMHpqpAsNM85LjxGiqbqxh0tLWZAp97KE0kp1Tkn2VsTDxiHOcDcMyatTKcZUPjWRORst2xazMcK4"),
         ];
-        #[cfg(feature = "imgalifier")]
+        #[cfg(feature = "imagia")]
         #[rustfmt::skip]
         let data = &[
             (FilterType::Lanczos3, HashAlg::Blockhash, 8, "zcYPaHZw0Pg"),

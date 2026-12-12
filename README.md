@@ -18,13 +18,13 @@ Image backends
 The image library is selected with cargo features:
 
 - `imagers` (default) - image-rs, `DynamicImage` and `ImageBuffer` can be hashed.
-- `imgalifier` - [imgalifier](https://github.com/qarmin/imgalifier), `imgalifier::Image` can be hashed. It needs Rust 1.92 and is a path dependency (`../imgalifier`) for now. Decoding needs codec features of imgalifier, which you enable yourself (e.g. `imgalifier = { git = "...", features = ["png", "jpeg"] }`).
+- `imagia` - [imagia](https://github.com/qarmin/imagia), `imagia::Image` can be hashed. It needs Rust 1.92 and is a path dependency (`../imagia`) for now. Decoding needs codec features of imagia, which you enable yourself (e.g. `imagia = { git = "...", features = ["png", "jpeg"] }`).
 
 ```toml
-image_hasher = { version = "3.1.0", default-features = false, features = ["imgalifier"] }
+image_hasher = { version = "3.1.0", default-features = false, features = ["imagia"] }
 ```
 
-If both are enabled (e.g. by `--all-features`), `imgalifier` is used. Hashes calculated by the two backends are similar, but not identical (different resize and blur implementations; grayscale uses the same weights), so don't mix them when comparing stored hashes.
+If both are enabled (e.g. by `--all-features`), `imagia` is used. Hashes calculated by the two backends are similar, but not identical (different resize and blur implementations; grayscale uses the same weights), so don't mix them when comparing stored hashes.
 
 This is fork of [img_hash](https://github.com/abonander/img_hash) library, but with updated dependencies and some new
 features.

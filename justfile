@@ -20,7 +20,7 @@ fixn:
 test:
     cargo +nightly test
     cargo +nightly test --feature
-    cargo test --no-default-features --features imgalifier
+    cargo test --no-default-features --features imagia
 
 upgrade:
     cargo +nightly -Z unstable-options update --breaking

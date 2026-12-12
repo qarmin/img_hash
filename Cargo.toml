@@ -16,9 +16,9 @@ readme = "README.md"
 [features]
 default = ["imagers"]
 
-# Image backends, exactly one should be enabled (imgalifier wins when both are). Use `default-features = false` to switch.
+# Image backends, exactly one should be enabled (imagia wins when both are). Use `default-features = false` to switch.
 imagers = ["dep:image"] # image-rs
-imgalifier = ["dep:imgalifier"] # https://github.com/qarmin/imgalifier, requires Rust 1.92 and its own codec features for decoding
+imagia = ["dep:imagia"] # https://github.com/qarmin/imagia, requires Rust 1.92 and its own codec features for decoding
 
 nightly = []
 fast_resize_unstable = ["imagers", "dep:fast_image_resize"] # Unstable feature, that may be removed or changed randomly in future
@@ -26,7 +26,7 @@ fast_resize_unstable = ["imagers", "dep:fast_image_resize"] # Unstable feature, 
 [dependencies]
 base64 = "0.22.0"
 image = { version = ">=0.25,<0.26", default-features = false, optional = true }
-imgalifier = { path = "../imgalifier", default-features = false, features = ["resize"], optional = true }
+imagia = { path = "../imagia", default-features = false, features = ["resize"], optional = true }
 rustdct = "0.7"
 serde = { version = "1.0", features = ["derive"] }
 transpose = "0.2"
