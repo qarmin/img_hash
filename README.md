@@ -63,6 +63,18 @@ fn main() {
 }
 ```
 
+Command line tool
+============
+The `hash_image` binary hashes images or compares two of them. Without format features it cannot open anything, so install it with `cli-install-formats`:
+
+```
+cargo install image_hasher --features cli-install-formats
+hash_image a.png b.jpg                        # a.png: <hex>, one line per image
+hash_image --hash-only --algo mean --size 16 a.png
+hash_image --compare --dct a.png b.png        # Hamming distance
+```
+Run `hash_image --help` for all options.
+
 Minimal version
 ============
 Minimal version of Rust required to build this crate is 1.99.0.  
