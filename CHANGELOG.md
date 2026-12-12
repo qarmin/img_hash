@@ -1,4 +1,4 @@
-# Unreleased
+# 4.0.0 - 12.12.2026
 - Added `imagers` (default) and `imagia` features to select the image backend; `imagers` behaves as before
 - Minimal Rust version set to 1.99.0
 
