@@ -19,15 +19,14 @@ fn open_image(path: &str) -> Result<imagia::Image, String> {
 }
 
 fn main() -> Result<(), String> {
-    let mut args = env::args().collect::<Vec<_>>();
-    assert!(args.len() >= 2);
+    let mut args = env::args().skip(1).collect::<Vec<_>>();
+    let hash_only = args.iter().any(|a| a == "--hash-only");
+    args.retain(|a| a != "--hash-only");
+    let [path] = args.as_slice() else {
+        return Err("usage: hash_image [--hash-only] <image>".to_string());
+    };
 
-    let hash_only = args.contains(&"--hash-only".to_string());
-    if hash_only {
-        args.retain(|x| x != "--hash-only");
-    }
-
-    let image = open_image(&args[1])?;
+    let image = open_image(path)?;
 
     let hash = HasherConfig::new()
         .hash_size(8, 8)
@@ -42,9 +41,9 @@ fn main() -> Result<(), String> {
         .collect::<String>();
 
     if hash_only {
-        println!("{}", hash_str);
+        println!("{hash_str}");
     } else {
-        println!("{}: {}", &args[1], hash_str);
+        println!("{path}: {hash_str}");
     }
 
     Ok(())

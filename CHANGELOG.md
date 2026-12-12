@@ -2,6 +2,8 @@
 - Added `imagers` (default) and `imagia` features to select the image backend; `imagers` behaves as before
 - Minimal Rust version set to 1.99.0
 - Removed the use of unstable `specialization`: grayscale images are now detected with `Any` downcasting, so the crate builds on stable Rust only
+- Added `cli-install-formats` feature, enabling all `image` formats for `cargo install image_hasher --features cli-install-formats` (by God-damnit-all) - [#30](https://github.com/qarmin/img_hash/pull/30)
+- Added `--hash-only` parameter to `hash_image` (by God-damnit-all) - [#31](https://github.com/qarmin/img_hash/pull/31)
 - **Breaking:** removed the `nightly` feature, it enabled specialization which is no longer used
 
 # 3.1.1 - 21.02.2026
