@@ -1,10 +1,7 @@
-use std::any::Any;
-use std::borrow::Cow;
-use std::ops;
+use std::{any::Any, borrow::Cow, ops};
 
-pub use image::GrayImage;
-pub use image::imageops::FilterType;
 use image::{DynamicImage, GenericImageView, ImageBuffer, Pixel, imageops};
+pub use image::{GrayImage, imageops::FilterType};
 use serde::{Deserialize, Serialize};
 
 /// Shorthand trait bound for APIs in this crate.
@@ -96,8 +93,7 @@ impl Image for DynamicImage {
     where
         F: FnMut(u32, u32, &[u8]),
     {
-        self.pixels()
-            .for_each(|(x, y, px)| foreach(x, y, px.channels()));
+        self.pixels().for_each(|(x, y, px)| foreach(x, y, px.channels()));
     }
 }
 

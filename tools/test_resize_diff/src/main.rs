@@ -11,9 +11,9 @@ const RESIZE_SIZES: &[u32] = &[8, 64];//, 512];
 
 // Usage example
 // For images with alpha channel(some have really big differences):
-// cargo run --release -- -i /home/rafal/ -o /home/rafal/test/F -d 1500000
+// cargo run --release -- -i <pictures dir> -o <output dir> -d 1500000
 // And without
-// cargo run --release -- -i /home/rafal/ -o /home/rafal/test/F -d 1500 --no_alpha
+// cargo run --release -- -i <pictures dir> -o <output dir> -d 1500 --no_alpha
 
 #[derive(Parser)]
 #[command(

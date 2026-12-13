@@ -60,23 +60,13 @@ impl DctCtxt {
                 row_dct.process_dct2_with_scratch(row_in, scratch);
             }
 
-            transpose_inplace(
-                packed_2d,
-                &mut scratch[..std::cmp::max(width, height)],
-                width,
-                height,
-            );
+            transpose_inplace(packed_2d, &mut scratch[..std::cmp::max(width, height)], width, height);
 
             for row_in in packed_2d.chunks_mut(height) {
                 col_dct.process_dct2_with_scratch(row_in, scratch);
             }
 
-            transpose_inplace(
-                packed_2d,
-                &mut scratch[..std::cmp::max(width, height)],
-                width,
-                height,
-            );
+            transpose_inplace(packed_2d, &mut scratch[..std::cmp::max(width, height)], width, height);
         }
 
         packed_2d.truncate(trunc_len);
@@ -89,10 +79,7 @@ impl DctCtxt {
 
     pub fn required_scratch(&self) -> usize {
         let transpose_scratch = std::cmp::max(self.width, self.height);
-        let dct_scratch = std::cmp::max(
-            self.row_dct.get_scratch_len(),
-            self.col_dct.get_scratch_len(),
-        );
+        let dct_scratch = std::cmp::max(self.row_dct.get_scratch_len(), self.col_dct.get_scratch_len());
         std::cmp::max(transpose_scratch, dct_scratch)
     }
 }

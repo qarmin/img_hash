@@ -1,7 +1,9 @@
 use std::borrow::Cow;
 
-use imagia::ops::{Filter, Luma, to_8bit};
-use imagia::{ColorType, Pixels};
+use imagia::{
+    ColorType, Pixels,
+    ops::{Filter, Luma, to_8bit},
+};
 use serde::{Deserialize, Serialize};
 
 /// Grayscale 8-bit image used internally by the hashing algorithms.
@@ -118,8 +120,7 @@ impl Image for imagia::Image {
 
 impl DiffImage for imagia::Image {
     fn diff_inplace(&mut self, other: &Self) {
-        Self::diff_inplace(self, other)
-            .expect("diffed images must be 8-bit with the same size and color type");
+        Self::diff_inplace(self, other).expect("diffed images must be 8-bit with the same size and color type");
     }
 }
 
