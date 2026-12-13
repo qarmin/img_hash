@@ -1,8 +1,6 @@
 #![allow(clippy::redundant_closure_call)]
 
-use std::cmp::Ordering;
-use std::mem;
-use std::ops::AddAssign;
+use std::{cmp::Ordering, mem, ops::AddAssign};
 
 // Implementation adapted from Python version:
 // https://github.com/commonsmachinery/blockhash-python/blob/e8b009d/blockhash.py
@@ -12,12 +10,7 @@ use crate::{BitOrder, BitSet, HashBytes, Image};
 
 const FLOAT_EQ_MARGIN: f32 = 0.001;
 
-pub fn blockhash<I: Image, B: HashBytes>(
-    img: &I,
-    width: u32,
-    height: u32,
-    bit_order: BitOrder,
-) -> B {
+pub fn blockhash<I: Image, B: HashBytes>(img: &I, width: u32, height: u32, bit_order: BitOrder) -> B {
     assert_eq!(width % 4, 0, "width must be multiple of 4");
     assert_eq!(height % 4, 0, "height must be multiple of 4");
 
@@ -49,41 +42,27 @@ macro_rules! gen_hash {
         let medians: Vec<$valty> = $blocks.chunks(group_len).map(get_median).collect();
 
         BitSet::from_bools(
-            $blocks
-                .chunks(group_len)
-                .zip(medians)
-                .flat_map(|(blocks, median)| {
-                    blocks.iter().map(move |&block| {
-                        block > median || ($eq_fn(block, median) && median > cmp_factor)
-                    })
-                }),
+            $blocks.chunks(group_len).zip(medians).flat_map(|(blocks, median)| {
+                blocks
+                    .iter()
+                    .map(move |&block| block > median || ($eq_fn(block, median) && median > cmp_factor))
+            }),
             $bit_order,
         )
     }};
 }
 
-fn block_adder<'a, T: AddAssign + 'a>(
-    blocks: &'a mut [T],
-    width: u32,
-) -> impl FnMut(u32, u32, T) + 'a {
+fn block_adder<'a, T: AddAssign + 'a>(blocks: &'a mut [T], width: u32) -> impl FnMut(u32, u32, T) + 'a {
     move |x, y, add| blocks[(y as usize) * (width as usize) + (x as usize)] += add
 }
 
-fn blockhash_slow<I: Image, B: HashBytes>(
-    img: &I,
-    hwidth: u32,
-    hheight: u32,
-    bit_order: BitOrder,
-) -> B {
+fn blockhash_slow<I: Image, B: HashBytes>(img: &I, hwidth: u32, hheight: u32, bit_order: BitOrder) -> B {
     let mut blocks = vec![0f32; (hwidth * hheight) as usize];
 
     let (iwidth, iheight) = dimensions(img);
 
     // Block dimensions, in pixels
-    let (block_width, block_height) = (
-        iwidth as f32 / hwidth as f32,
-        iheight as f32 / hheight as f32,
-    );
+    let (block_width, block_height) = (iwidth as f32 / hwidth as f32, iheight as f32 / hheight as f32);
 
     img.foreach_pixel8(|x, y, px| {
         let mut add_to_block = block_adder(&mut blocks, hwidth);
@@ -122,17 +101,9 @@ fn blockhash_slow<I: Image, B: HashBytes>(
         };
 
         add_to_block(block_left, block_top, px_sum * weight_left * weight_top);
-        add_to_block(
-            block_left,
-            block_bottom,
-            px_sum * weight_left * weight_bottom,
-        );
+        add_to_block(block_left, block_bottom, px_sum * weight_left * weight_bottom);
         add_to_block(block_right, block_top, px_sum * weight_right * weight_top);
-        add_to_block(
-            block_right,
-            block_bottom,
-            px_sum * weight_right * weight_bottom,
-        );
+        add_to_block(block_right, block_bottom, px_sum * weight_right * weight_bottom);
     });
 
     gen_hash!(
@@ -147,12 +118,7 @@ fn blockhash_slow<I: Image, B: HashBytes>(
     )
 }
 
-fn blockhash_fast<I: Image, B: HashBytes>(
-    img: &I,
-    hwidth: u32,
-    hheight: u32,
-    bit_order: BitOrder,
-) -> B {
+fn blockhash_fast<I: Image, B: HashBytes>(img: &I, hwidth: u32, hheight: u32, bit_order: BitOrder) -> B {
     let mut blocks = vec![0u32; (hwidth * hheight) as usize];
     let (iwidth, iheight) = dimensions(img);
 
@@ -181,6 +147,10 @@ fn blockhash_fast<I: Image, B: HashBytes>(
     )
 }
 
+#[expect(
+    clippy::inline_always,
+    reason = "called per pixel in the hot loop, measured to matter"
+)]
 #[inline(always)]
 fn sum_px(chans: &[u8]) -> u32 {
     // Branch prediction should eliminate the match after a few iterations
@@ -216,10 +186,7 @@ const SORT_THRESH: usize = 8;
 fn qselect_inplace<T: PartialOrd>(data: &mut [T], k: usize) -> &mut T {
     let len = data.len();
 
-    assert!(
-        k < len,
-        "Called qselect_inplace with k = {k} and data length: {len}",
-    );
+    assert!(k < len, "Called qselect_inplace with k = {k} and data length: {len}",);
 
     if len < SORT_THRESH {
         data.sort_by(|left, right| left.partial_cmp(right).unwrap_or(Ordering::Less));

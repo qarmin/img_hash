@@ -96,25 +96,15 @@ where
         match self.bit_order {
             BitOrder::LsbFirst => {
                 // starts at the LSB and works up
-                self.iter
-                    .by_ref()
-                    .take(8)
-                    .enumerate()
-                    .fold(None, |accum, (n, val)| {
-                        accum.or(Some(0)).map(|accum| accum | ((val as u8) << n))
-                    })
+                self.iter.by_ref().take(8).enumerate().fold(None, |accum, (n, val)| {
+                    accum.or(Some(0)).map(|accum| accum | ((val as u8) << n))
+                })
             }
             BitOrder::MsbFirst => {
                 // starts at the MSB and works down
-                self.iter
-                    .by_ref()
-                    .take(8)
-                    .enumerate()
-                    .fold(None, |accum, (n, val)| {
-                        accum
-                            .or(Some(0))
-                            .map(|accum| accum | ((val as u8) << (7 - n)))
-                    })
+                self.iter.by_ref().take(8).enumerate().fold(None, |accum, (n, val)| {
+                    accum.or(Some(0)).map(|accum| accum | ((val as u8) << (7 - n)))
+                })
             }
         }
     }
@@ -124,13 +114,7 @@ where
         (
             lower / 8,
             // if the upper bound doesn't evenly divide by `8` then we will yield an extra item
-            upper.map(|upper| {
-                if upper % 8 == 0 {
-                    upper / 8
-                } else {
-                    upper / 8 + 1
-                }
-            }),
+            upper.map(|upper| if upper % 8 == 0 { upper / 8 } else { upper / 8 + 1 }),
         )
     }
 }

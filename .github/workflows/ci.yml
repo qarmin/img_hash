@@ -36,9 +36,9 @@ jobs:
           cargo check
           cargo check --examples
           
-          cargo clippy
-          cargo clippy --features "fast_resize_unstable"
-          cargo clippy --all-targets --no-default-features --features cli-install-formats
+          cargo clippy --all-targets -- -D warnings
+          cargo clippy --features "fast_resize_unstable" -- -D warnings
+          cargo clippy --all-targets --no-default-features --features cli-install-formats -- -D warnings
           
           cargo test --no-fail-fast -- --nocapture
           cargo test --release --no-fail-fast -- --nocapture

@@ -1,8 +1,12 @@
 #![allow(clippy::needless_lifetimes)]
 use self::HashAlg::{Blockhash, DoubleGradient, Gradient, Mean, Median, VertGradient};
-use crate::CowImage::{Borrowed, Owned};
-use crate::HashVals::{Bytes, Floats};
-use crate::{BitSet, HashCtxt, Image};
+use crate::{
+    BitSet,
+    CowImage::{Borrowed, Owned},
+    HashCtxt,
+    HashVals::{Bytes, Floats},
+    Image,
+};
 
 mod blockhash;
 
@@ -137,24 +141,12 @@ impl HashAlg {
         match (self, hash_vals) {
             (Mean, Floats(ref floats)) => B::from_bools(mean_hash_f32(floats), bit_order),
             (Mean, Bytes(ref bytes)) => B::from_bools(mean_hash_u8(bytes), bit_order),
-            (Gradient, Floats(ref floats)) => {
-                B::from_bools(gradient_hash(floats, rowstride), bit_order)
-            }
-            (Gradient, Bytes(ref bytes)) => {
-                B::from_bools(gradient_hash(bytes, rowstride), bit_order)
-            }
-            (VertGradient, Floats(ref floats)) => {
-                B::from_bools(vert_gradient_hash(floats, rowstride), bit_order)
-            }
-            (VertGradient, Bytes(ref bytes)) => {
-                B::from_bools(vert_gradient_hash(bytes, rowstride), bit_order)
-            }
-            (DoubleGradient, Floats(ref floats)) => {
-                B::from_bools(double_gradient_hash(floats, rowstride), bit_order)
-            }
-            (DoubleGradient, Bytes(ref bytes)) => {
-                B::from_bools(double_gradient_hash(bytes, rowstride), bit_order)
-            }
+            (Gradient, Floats(ref floats)) => B::from_bools(gradient_hash(floats, rowstride), bit_order),
+            (Gradient, Bytes(ref bytes)) => B::from_bools(gradient_hash(bytes, rowstride), bit_order),
+            (VertGradient, Floats(ref floats)) => B::from_bools(vert_gradient_hash(floats, rowstride), bit_order),
+            (VertGradient, Bytes(ref bytes)) => B::from_bools(vert_gradient_hash(bytes, rowstride), bit_order),
+            (DoubleGradient, Floats(ref floats)) => B::from_bools(double_gradient_hash(floats, rowstride), bit_order),
+            (DoubleGradient, Bytes(ref bytes)) => B::from_bools(double_gradient_hash(bytes, rowstride), bit_order),
             (Median, Floats(ref floats)) => B::from_bools(median_hash_f32(floats), bit_order),
             (Median, Bytes(ref bytes)) => B::from_bools(median_hash_u8(bytes), bit_order),
             (Blockhash, _) => unreachable!(),
@@ -246,18 +238,12 @@ fn gradient_hash<T: PartialOrd>(luma: &[T], rowstride: usize) -> impl Iterator<I
     luma.chunks(rowstride).flat_map(gradient_hash_impl)
 }
 
-fn vert_gradient_hash<T: PartialOrd>(
-    luma: &[T],
-    rowstride: usize,
-) -> impl Iterator<Item = bool> + '_ {
+fn vert_gradient_hash<T: PartialOrd>(luma: &[T], rowstride: usize) -> impl Iterator<Item = bool> + '_ {
     (0..rowstride)
         .map(move |col_start| luma[col_start..].iter().step_by(rowstride))
         .flat_map(gradient_hash_impl)
 }
 
-fn double_gradient_hash<T: PartialOrd>(
-    luma: &[T],
-    rowstride: usize,
-) -> impl Iterator<Item = bool> + '_ {
+fn double_gradient_hash<T: PartialOrd>(luma: &[T], rowstride: usize) -> impl Iterator<Item = bool> + '_ {
     gradient_hash(luma, rowstride).chain(vert_gradient_hash(luma, rowstride))
 }

@@ -5,3 +5,4 @@ Cargo.lock
 .idea/
 img_hash.iml
 tmp/
+core.[0-9]*
