@@ -4,8 +4,13 @@ on:
   push:
   pull_request:
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.head.repo.full_name != github.repository && github.event.pull_request.number || github.run_id) || github.ref_name }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/master' && github.ref != 'refs/heads/main' }}
+
 jobs:
   full_ci:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
     strategy:
       fail-fast: false
       matrix:
@@ -36,9 +41,9 @@ jobs:
           cargo check
           cargo check --examples
           
-          cargo clippy
-          cargo clippy --features "fast_resize_unstable"
-          cargo clippy --all-targets --no-default-features --features cli-install-formats
+          cargo clippy --all-targets -- -D warnings
+          cargo clippy --features "fast_resize_unstable" -- -D warnings
+          cargo clippy --all-targets --no-default-features --features cli-install-formats -- -D warnings
           
           cargo test --no-fail-fast -- --nocapture
           cargo test --release --no-fail-fast -- --nocapture

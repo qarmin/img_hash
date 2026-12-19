@@ -113,3 +113,9 @@ at your option.
 
 Unless you explicitly state otherwise, any contribution intentionally submitted for inclusion in the work by you, as
 defined in the Apache-2.0 license, shall be dual licensed as above, without any additional terms or conditions.
+
+## Documentation
+
+- [`docs/DECISIONS.md`](docs/DECISIONS.md)
+- [`docs/TODO.md`](docs/TODO.md)
+- [`docs/BEST_PRACTICES.md`](docs/BEST_PRACTICES.md)
