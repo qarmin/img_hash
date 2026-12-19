@@ -25,7 +25,7 @@ How to use `image_hasher` so the hashes are stable, comparable and cheap to comp
 
 ## Backends and speed
 
-- Exactly one image backend is enabled: `imagers` (default, `image` crate) or `imagia`; with both enabled `imagia` is used. Hashes of the two backends are similar but not identical, so decide once per collection.
+- Exactly one image backend is enabled: `imagers` (default, `image` crate) or `unstable_imagia`; with both enabled `unstable_imagia` is used. Hashes of the two backends are similar but not identical, so decide once per collection.
 - Decode in the same step as hashing and avoid decoding twice. JPEG files can be decoded already reduced by `imagia` (`decode_scaled`), which is much cheaper than decoding the full image for a hash of 64 bits.
 - `fast_resize_unstable` is faster but changes the hashes slightly and may change or disappear; do not use it for stored hashes.
 - Benchmarks are behind a feature gate and need nightly (`cargo +nightly bench`).

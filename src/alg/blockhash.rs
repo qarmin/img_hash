@@ -186,7 +186,7 @@ const SORT_THRESH: usize = 8;
 fn qselect_inplace<T: PartialOrd>(data: &mut [T], k: usize) -> &mut T {
     let len = data.len();
 
-    assert!(k < len, "Called qselect_inplace with k = {k} and data length: {len}",);
+    assert!(k < len, "Called qselect_inplace with k = {k} and data length: {len}");
 
     if len < SORT_THRESH {
         data.sort_by(|left, right| left.partial_cmp(right).unwrap_or(Ordering::Less));

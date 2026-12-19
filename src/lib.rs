@@ -133,10 +133,7 @@ pub struct HasherConfig<B = Box<[u8]>> {
     width: u32,
     height: u32,
     gauss_sigmas: Option<[f32; 2]>,
-    #[cfg_attr(
-        not(feature = "unstable_imagia"),
-        serde(with = "backend::SerdeFilterType")
-    )]
+    #[cfg_attr(not(feature = "unstable_imagia"), serde(with = "backend::SerdeFilterType"))]
     resize_filter: FilterType,
     dct: bool,
     hash_alg: HashAlg,
