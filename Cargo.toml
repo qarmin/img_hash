@@ -2,7 +2,7 @@
 
 name = "image_hasher"
 version = "4.0.1"
-rust-version = "1.99.0"
+rust-version = "1.96.0"
 edition = "2024"
 license = "MIT OR Apache-2.0"
 

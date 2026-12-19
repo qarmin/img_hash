@@ -18,7 +18,7 @@ Image backends
 The image library is selected with cargo features:
 
 - `imagers` (default) - image-rs, `DynamicImage` and `ImageBuffer` can be hashed.
-- `unstable_imagia` - [imagia](https://github.com/qarmin/imagia), `imagia::Image` can be hashed. It needs Rust 1.92. Decoding needs codec features of imagia, which you enable yourself (e.g. `imagia = { git = "...", features = ["png", "jpeg"] }`). The imagia crate is still under active development, so this feature may change in breaking ways between releases.
+- `unstable_imagia` - [imagia](https://github.com/qarmin/imagia), `imagia::Image` can be hashed. Decoding needs codec features of imagia, which you enable yourself (e.g. `imagia = { git = "...", features = ["png", "jpeg"] }`). The imagia crate is still under active development, so this feature may change in breaking ways between releases.
 
 ```toml
 image_hasher = { version = "4.0.1", default-features = false, features = ["unstable_imagia"] }
@@ -79,7 +79,7 @@ Run `hash_image --help` for all options.
 
 Minimal version
 ============
-Minimal version of Rust required to build this crate is 1.99.0.  
+Minimal version of Rust required to build this crate is 1.96.0.  
 To be able to use it with such rust compiler, you may need to pin some external dependencies to lower versions - look at
 CI to see which version is compatible with this crate.
 

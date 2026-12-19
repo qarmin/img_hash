@@ -1,6 +1,7 @@
 # 4.0.1 - 19.12.2026
 - Renamed the `imagia` feature to `unstable_imagia`, because imagia is still under active development and will probably get many new releases with breaking changes, which would otherwise force new image_hasher releases
 - Updated imagia to 0.3.0
+- Minimal Rust version lowered to 1.96.0 (the minimum required by imagia)
 
 # 4.0.0 - 12.12.2026
 - Added `imagers` (default) and `imagia` features to select the image backend; `imagers` behaves as before
