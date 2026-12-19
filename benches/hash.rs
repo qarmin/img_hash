@@ -6,9 +6,9 @@ use image_hasher::{HashAlg, HasherConfig};
 use rand::rngs::SmallRng;
 use rand::{Rng, SeedableRng};
 
-#[cfg(not(feature = "imagia"))]
+#[cfg(not(feature = "unstable_imagia"))]
 type RgbaBuf = image::ImageBuffer<image::Rgba<u8>, Vec<u8>>;
-#[cfg(feature = "imagia")]
+#[cfg(feature = "unstable_imagia")]
 type RgbaBuf = imagia::Image;
 
 #[expect(clippy::uninit_vec)] // Safe because we immediately fill the buffer.
@@ -23,11 +23,11 @@ fn gen_test_img(width: u32, height: u32) -> RgbaBuf {
     let mut rng = SmallRng::seed_from_u64(0xc0ffee);
     rng.fill_bytes(&mut buf);
 
-    #[cfg(not(feature = "imagia"))]
+    #[cfg(not(feature = "unstable_imagia"))]
     {
         image::ImageBuffer::from_raw(width, height, buf).expect("buffer length should be correct")
     }
-    #[cfg(feature = "imagia")]
+    #[cfg(feature = "unstable_imagia")]
     {
         imagia::Image::from_u8(width, height, imagia::ColorType::Rgba, buf)
             .expect("buffer length should be correct")

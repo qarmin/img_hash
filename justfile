@@ -20,7 +20,7 @@ fixn:
 test:
     cargo test
     cargo test --features fast_resize_unstable
-    cargo test --no-default-features --features imagia
+    cargo test --no-default-features --features unstable_imagia
 
 upgrade:
     cargo +nightly -Z unstable-options update --breaking
@@ -42,7 +42,7 @@ publish:
     version=$(cargo pkgid | sed 's/.*[#@]//')
     cargo test --release
     cargo test --release --features fast_resize_unstable
-    cargo test --release --no-default-features --features imagia
+    cargo test --release --no-default-features --features unstable_imagia
     cargo clippy --all-targets -- -D warnings
     echo "== dry run: image_hasher $version"
     cargo publish --dry-run
