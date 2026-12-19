@@ -1,3 +1,5 @@
+# Same as `rust-version` in Cargo.toml: the minimum required by imagia.
+msrv = "1.96.0"
 allow-indexing-slicing-in-tests = true
 allow-unwrap-in-tests = true
-#avoid-breaking-exported-api = false
+avoid-breaking-exported-api = false

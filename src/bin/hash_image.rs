@@ -4,9 +4,7 @@
 #![allow(clippy::print_stderr)]
 //! Hash images and print the hex values, or compare two images
 
-use std::env;
-use std::fmt::Write;
-use std::process::ExitCode;
+use std::{env, fmt::Write, process::ExitCode};
 
 use image_hasher::{HashAlg, Hasher, HasherConfig, ImageHash};
 
@@ -71,9 +69,7 @@ fn parse_args(args: impl Iterator<Item = String>) -> Result<Option<Options>, Str
     let mut args = args;
     while let Some(arg) = args.next() {
         let (name, inline_value) = match arg.split_once('=') {
-            Some((name, value)) if name.starts_with("--") => {
-                (name.to_string(), Some(value.to_string()))
-            }
+            Some((name, value)) if name.starts_with("--") => (name.to_string(), Some(value.to_string())),
             _ => (arg.clone(), None),
         };
         let mut value = |name: &str| {

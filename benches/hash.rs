@@ -3,12 +3,11 @@ extern crate criterion;
 
 use criterion::{BenchmarkId, Criterion};
 use image_hasher::{HashAlg, HasherConfig};
-use rand::rngs::SmallRng;
-use rand::{Rng, SeedableRng};
+use rand::{Rng, SeedableRng, rngs::SmallRng};
 
-#[cfg(not(feature = "imagia"))]
+#[cfg(not(feature = "unstable_imagia"))]
 type RgbaBuf = image::ImageBuffer<image::Rgba<u8>, Vec<u8>>;
-#[cfg(feature = "imagia")]
+#[cfg(feature = "unstable_imagia")]
 type RgbaBuf = imagia::Image;
 
 #[expect(clippy::uninit_vec)] // Safe because we immediately fill the buffer.
@@ -23,14 +22,13 @@ fn gen_test_img(width: u32, height: u32) -> RgbaBuf {
     let mut rng = SmallRng::seed_from_u64(0xc0ffee);
     rng.fill_bytes(&mut buf);
 
-    #[cfg(not(feature = "imagia"))]
+    #[cfg(not(feature = "unstable_imagia"))]
     {
         image::ImageBuffer::from_raw(width, height, buf).expect("buffer length should be correct")
     }
-    #[cfg(feature = "imagia")]
+    #[cfg(feature = "unstable_imagia")]
     {
-        imagia::Image::from_u8(width, height, imagia::ColorType::Rgba, buf)
-            .expect("buffer length should be correct")
+        imagia::Image::from_u8(width, height, imagia::ColorType::Rgba, buf).expect("buffer length should be correct")
     }
 }
 
@@ -50,20 +48,16 @@ fn bench_functions(c: &mut Criterion) {
         HashAlg::VertGradient,
         HashAlg::Blockhash,
     ] {
-        group.bench_with_input(
-            BenchmarkId::new("hash", format!("{alg:?}")),
-            &img,
-            |b, img| {
-                let hasher = HasherConfig::new()
-                    .hash_size(BENCH_HASH_SIZE, BENCH_HASH_SIZE)
-                    .hash_alg(alg)
-                    .to_hasher();
+        group.bench_with_input(BenchmarkId::new("hash", format!("{alg:?}")), &img, |b, img| {
+            let hasher = HasherConfig::new()
+                .hash_size(BENCH_HASH_SIZE, BENCH_HASH_SIZE)
+                .hash_alg(alg)
+                .to_hasher();
 
-                b.iter(|| {
-                    hasher.hash_image(img);
-                });
-            },
-        );
+            b.iter(|| {
+                hasher.hash_image(img);
+            });
+        });
     }
 
     group.finish();

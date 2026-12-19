@@ -1,9 +1,9 @@
 //! A crate that provides several perceptual hashing algorithms for images.
 //! Supports images opened with the [image] crate from Piston (default `imagers` feature)
-//! or decoded with [imagia] (`imagia` feature).
+//! or decoded with [imagia] (`unstable_imagia` feature).
 //!
 #![cfg_attr(
-    not(feature = "imagia"),
+    not(feature = "unstable_imagia"),
     doc = r#"
 ```rust,no_run
 use image_hasher::{HasherConfig, HashAlg};
@@ -24,7 +24,7 @@ println!("Hamming Distance: {}", hash1.dist(&hash2));
 "#
 )]
 #![cfg_attr(
-    feature = "imagia",
+    feature = "unstable_imagia",
     doc = r#"
 ```rust,no_run
 use image_hasher::{HasherConfig, HashAlg};
@@ -51,9 +51,7 @@ println!("Hamming Distance: {}", hash1.dist(&hash2));
 #[macro_use]
 extern crate serde;
 
-use std::borrow::Cow;
-use std::fmt;
-use std::marker::PhantomData;
+use std::{borrow::Cow, fmt, marker::PhantomData};
 
 pub use alg::{BitOrder, HashAlg};
 pub use backend::{DiffImage, FilterType, Image};
@@ -135,7 +133,7 @@ pub struct HasherConfig<B = Box<[u8]>> {
     width: u32,
     height: u32,
     gauss_sigmas: Option<[f32; 2]>,
-    #[cfg_attr(not(feature = "imagia"), serde(with = "backend::SerdeFilterType"))]
+    #[cfg_attr(not(feature = "unstable_imagia"), serde(with = "backend::SerdeFilterType"))]
     resize_filter: FilterType,
     dct: bool,
     hash_alg: HashAlg,
@@ -202,11 +200,7 @@ impl<B: HashBytes> HasherConfig<B> {
     /// hashing performance as only one set of coefficients needs to be used.
     #[must_use]
     pub fn hash_size(self, width: u32, height: u32) -> Self {
-        Self {
-            width,
-            height,
-            ..self
-        }
+        Self { width, height, ..self }
     }
 
     /// Set the filter used to resize images during hashing.
@@ -215,10 +209,7 @@ impl<B: HashBytes> HasherConfig<B> {
     /// Has no effect with the Blockhash algorithm as it does not resize.
     #[must_use]
     pub fn resize_filter(self, resize_filter: FilterType) -> Self {
-        Self {
-            resize_filter,
-            ..self
-        }
+        Self { resize_filter, ..self }
     }
 
     /// Set the algorithm used to generate hashes.
@@ -269,7 +260,7 @@ impl<B: HashBytes> HasherConfig<B> {
     /// Recommended only for use with [the Blockhash.io algorithm](enum.HashAlg#variant.Blockhash)
     /// as it significantly reduces entropy in the scaled down image for other algorithms.
     ///
-    /// See [`Self::preproc_diff_gauss_sigmas()](#method.preproc_diff_gauss_sigmas) for more info.
+    /// See [`Self::preproc_diff_gauss_sigmas()`](#method.preproc_diff_gauss_sigmas) for more info.
     #[must_use]
     pub fn preproc_diff_gauss(self) -> Self {
         self.preproc_diff_gauss_sigmas(5.0, 10.0)
@@ -390,10 +381,7 @@ where
     /// Calculate a hash for the given image with the configured options.
     pub fn hash_image<I: Image>(&self, img: &I) -> ImageHash<B> {
         let hash = self.hash_alg.hash_image(&self.ctxt, img);
-        ImageHash {
-            hash,
-            __backcompat: (),
-        }
+        ImageHash { hash, __backcompat: () }
     }
 }
 
@@ -443,8 +431,7 @@ impl HashCtxt {
     /// If DCT preprocessing is configured, produce a vector of floats, otherwise a vector of bytes.
     fn calc_hash_vals(&self, img: &GrayImage, width: u32, height: u32) -> HashVals {
         if let Some(ref dct_ctxt) = self.dct_ctxt {
-            let img_vals =
-                resize_gray(img, dct_ctxt.width(), dct_ctxt.height(), self.resize_filter);
+            let img_vals = resize_gray(img, dct_ctxt.width(), dct_ctxt.height(), self.resize_filter);
             let input_len = img_vals.len() + dct_ctxt.required_scratch();
 
             let mut vals_with_scratch = Vec::with_capacity(input_len);
@@ -561,18 +548,17 @@ impl<B: HashBytes> ImageHash<B> {
 #[cfg(test)]
 #[expect(clippy::print_stdout)]
 mod test {
-    use std::time::Instant;
+    use std::{fmt::Write as _, time::Instant};
 
     use base64::Engine;
     use hamming_bitwise_fast::hamming_bitwise_fast;
-    use rand::rngs::Xoshiro256PlusPlus;
-    use rand::{Rng, SeedableRng};
+    use rand::{Rng, SeedableRng, rngs::Xoshiro256PlusPlus};
 
     use super::{FilterType, HashAlg, HasherConfig, ImageHash, InvalidBytesError};
 
-    #[cfg(not(feature = "imagia"))]
+    #[cfg(not(feature = "unstable_imagia"))]
     type RgbaBuf = image::ImageBuffer<image::Rgba<u8>, Vec<u8>>;
-    #[cfg(feature = "imagia")]
+    #[cfg(feature = "unstable_imagia")]
     type RgbaBuf = imagia::Image;
 
     #[expect(clippy::uninit_vec)] // Safe because we immediately fill the buffer.
@@ -587,11 +573,11 @@ mod test {
         let mut rng = Xoshiro256PlusPlus::seed_from_u64(0xc0ffee);
         rng.fill_bytes(&mut buf);
 
-        #[cfg(not(feature = "imagia"))]
+        #[cfg(not(feature = "unstable_imagia"))]
         {
             image::ImageBuffer::from_raw(width, height, buf).unwrap()
         }
-        #[cfg(feature = "imagia")]
+        #[cfg(feature = "unstable_imagia")]
         {
             imagia::Image::from_u8(width, height, imagia::ColorType::Rgba, buf).unwrap()
         }
@@ -613,9 +599,7 @@ mod test {
         };
         ($width:expr, $height:expr, $size:expr, $type:ident, $preproc_dct:expr) => {{
             let test_img = gen_test_img($width, $height);
-            let mut cfg = HasherConfig::new()
-                .hash_alg(HashAlg::$type)
-                .hash_size($size, $size);
+            let mut cfg = HasherConfig::new().hash_alg(HashAlg::$type).hash_size($size, $size);
             if $preproc_dct {
                 if HashAlg::$type != HashAlg::Blockhash {
                     cfg = cfg.preproc_dct();
@@ -692,7 +676,7 @@ mod test {
         let image_buffer = gen_test_img(256, 256);
 
         let mut expected_hashes: Vec<(FilterType, HashAlg, u32, String, String)> = Vec::new();
-        #[cfg(not(any(feature = "fast_resize_unstable", feature = "imagia")))]
+        #[cfg(not(any(feature = "fast_resize_unstable", feature = "unstable_imagia")))]
         #[rustfmt::skip]
         let data = &[
             (FilterType::Lanczos3, HashAlg::Blockhash, 8, "zcYPaHZw0Pg"),
@@ -816,7 +800,7 @@ mod test {
             (FilterType::Gaussian, HashAlg::VertGradient, 32, "QCZOU8wmGyPt5jnn6sUp4i9FZMqEQzRmcUEjZGNOZ+VoJqd0SVUzYdGlMiFOMRVjZVSpkzaVapTilC6eLdg0nMnGnMxEEuNcWxRh1LJylkMz4p4mY9KqxHScjkSAVTliOJcYWjaziWZiMKk4snJhKbMSay2JJKdNrCWWzZmku+w"),
             (FilterType::Gaussian, HashAlg::VertGradient, 64, "gpJVXiZZzLORcjZN5pkGO2jjKE7aFE8qQPltXk5m1SpheVlYCgMXxefQvZhhJpasmRyz1OUsVDyZmDOzySwmNulMU3mpOszlt00SUTkW/TiSm000miZYX5KmTeYxpkpaMzxJtmeOOiuRTDa5TiwyrZ8bbbO6LGWsFDi1EzY8nXWkudzdHtw4U6mVS1Kb1ogWxzB2MhtTI1rGNnaqKB2HLpYi4e4eRo0kRsuehg0vJQ7OJZNqMiIjHHwsFU2yli1td6o0M5ZNim9zrGIzR9nJ6SoaY1PEkhlJDFsizW1ktKlM2mnKZTScLaQUi0JsxClhZSXRahpmlSHkjMnS1B7ZZObksdK0Zm5Z1+S4dpRzNnlZFg5WmfTYOWWSbBMZXNhNZDJ4R0c8kenERZkbUxu10S5POz0dlq6VKY1OOT2GJpk7pmi5dEFolRMtS93WSjiWmjlKVabqvNIZXQlb3Exm2jMSGcOUyGOTE7txZZbkWDaaEzNi5/BOT0lsM0NTjVSTzao7g1mr3jqkMw0tSZNuEiwfLeVhJWaeZj0Ol2NkM5RcOSW1x+zYRFUqKCbNJkknzc4oNmE2yTYuxoqeJRjhRAqWpSYrOfGcHpqpAsNM85LjxGiqZqxh0tLWZAp97KE0kp1Tkn2VsTDxiHOcDcMyatTKcZUPnWRORstyxazMcK4"),
         ];
-        #[cfg(all(feature = "fast_resize_unstable", not(feature = "imagia")))]
+        #[cfg(all(feature = "fast_resize_unstable", not(feature = "unstable_imagia")))]
         #[rustfmt::skip]
         let data = &[
             (FilterType::Lanczos3, HashAlg::Blockhash, 8, "zcYPaHZw0Pg"),
@@ -940,7 +924,7 @@ mod test {
             (FilterType::Gaussian, HashAlg::VertGradient, 32, "QGZOU8wmGyPt5jnn6sVp4i9FZMqEQzRmYUEjZGNOZ+VoJqd0SVUzYVGhMiFOMRVjZVSpkzaVapTikC6eLdg0nMnGnMxEEuPcWxRh1bJylkMz4p4mY9KqxHScjkSAlTliOJcYWjaziWZiMKk4snJhKbMSay2JJKdNrGWWzZmku+w"),
             (FilterType::Gaussian, HashAlg::VertGradient, 64, "ghJVXiZZzbORcjZN5pkGO2jjKE7aFE8qQPltXk5m1SpheVlYCgMXxefQvZhhJpasmRyz1OUsVDyZmDMzySwmNulMU3mpOszlt00SUTkW/TiSm000miZYX5K2TeYxpkpaMzxJtmeOOiuRTTa5TiwyrZ8bb7O6LGWsFDi1EzY8nXWkuNzdHtw4U6mVS1Kb1ogWxzB2MhtTI1rGNnaqKB2HLpYi4e4eRo0kRsuehg0rJQzOJZNqMiIjHGwoFU2yli9td6o0M5JNim9zrGIzR9nJzSoaY1PEkhlJDFsizW1ktKlM2mHKZTScLaQUi0JsxClhZSXRahpmlSHkiNnS1B7ZZMbksdK0ZmxZ1+S4dpRzNnlZFg5WmfTYOWWSbBMZXNhNZDJ4R0c8kenERZkbUxu10S5POz0dlq6VKY1OOT2GIpk7pmj5dGFolRMta93WSjiWmjFKVbbKvNIZXQlb3Exm2jMSG8OUyGcTE7txZZbkWDaaEzNi5/BOT0lsM0NTjVSTzao7g1mrzjqkMw0tSZNuEiwfLeVhIWaOZj0Ol2NkE5RcOSW1x+zYRFUqKCbNJkknzc4oNmE2yTYuxoqeJRjhRAqWpSYrMfGMHpqpAsNM85LjxGiqbqxh0tLWZAp97KE0kp1Tkn2VsTDxiHOcDcMyatTKcZUPjWRORst2xazMcK4"),
         ];
-        #[cfg(feature = "imagia")]
+        #[cfg(feature = "unstable_imagia")]
         #[rustfmt::skip]
         let data = &[
             (FilterType::Lanczos3, HashAlg::Blockhash, 8, "zcYPaHZw0Pg"),
@@ -1099,15 +1083,16 @@ mod test {
                     .decode(&current)
                     .expect("Invalid base64");
 
-                let distance = if expected_bytes.len() != current_bytes.len() {
-                    -9999
-                } else {
+                let distance = if expected_bytes.len() == current_bytes.len() {
                     hamming_bitwise_fast(&expected_bytes, &current_bytes) as i32
+                } else {
+                    -9999
                 };
 
-                diff_str.push_str(&format!(
-                    "{filter:?} {alg:?} {size}x{size} with diff {distance}: expected {expected}, got {current} - \n"
-                ));
+                let _ = writeln!(
+                    diff_str,
+                    "{filter:?} {alg:?} {size}x{size} with diff {distance}: expected {expected}, got {current} - "
+                );
             }
             panic!("{diff_number} hashes did not match:\n{diff_str}");
         }

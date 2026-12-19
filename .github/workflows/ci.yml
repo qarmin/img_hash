@@ -4,13 +4,18 @@ on:
   push:
   pull_request:
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.head.repo.full_name != github.repository && github.event.pull_request.number || github.run_id) || github.ref_name }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/master' && github.ref != 'refs/heads/main' }}
+
 jobs:
   full_ci:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
     strategy:
       fail-fast: false
       matrix:
         os: [ ubuntu-latest, macos-latest, windows-latest ]
-        toolchain: [ nightly, stable, 1.99.0 ]
+        toolchain: [ nightly, stable, 1.96.0 ]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -36,9 +41,9 @@ jobs:
           cargo check
           cargo check --examples
           
-          cargo clippy
-          cargo clippy --features "fast_resize_unstable"
-          cargo clippy --all-targets --no-default-features --features cli-install-formats
+          cargo clippy --all-targets -- -D warnings
+          cargo clippy --features "fast_resize_unstable" -- -D warnings
+          cargo clippy --all-targets --no-default-features --features cli-install-formats -- -D warnings
           
           cargo test --no-fail-fast -- --nocapture
           cargo test --release --no-fail-fast -- --nocapture
@@ -50,8 +55,8 @@ jobs:
           
           cargo doc
 
-      - name: Test with rust 1.99.0
-        if: matrix.toolchain == '1.99.0'
+      - name: Test with rust 1.96.0
+        if: matrix.toolchain == '1.96.0'
         run: |
           # cargo update -p image --precise 0.25.4 # Image-rs often require newer rust version
           
