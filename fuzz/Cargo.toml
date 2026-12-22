@@ -1,0 +1,36 @@
+[package]
+name = "image_hasher-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2024"
+
+[package.metadata]
+cargo-fuzz = true
+
+[features]
+default = ["imagers"]
+imagers = ["image_hasher/imagers", "dep:image"]
+unstable_imagia = ["image_hasher/unstable_imagia", "dep:imagia"]
+
+[dependencies]
+arbitrary = { version = "1.5.0", features = ["derive"] }
+image = { version = "0.25.10", default-features = false, optional = true }
+image_hasher = { version = "4.0.2", path = "..", default-features = false }
+imagia = { version = "0.4.0", default-features = false, features = ["std", "resize"], optional = true }
+libfuzzer-sys = "0.4.13"
+
+[[bin]]
+name = "hash_image"
+path = "fuzz_targets/hash_image.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "hash_bytes"
+path = "fuzz_targets/hash_bytes.rs"
+test = false
+doc = false
+bench = false
+
+[workspace]

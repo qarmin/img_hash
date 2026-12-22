@@ -5,7 +5,7 @@ Library: perceptual image hashes (mean, gradient, DCT, Blockhash) and hash dista
 ## Where things are
 
 - `src/alg/` hash algorithms, `src/backend/` image library backends, `src/dct.rs` DCT, `src/traits.rs` public traits, `src/bin/` the `hash_image` demo binary.
-- `benches/` benchmarks, `tools/test_resize_diff` a helper crate comparing resize results.
+- `tests/` integration tests for degenerate inputs, `fuzz/` cargo-fuzz targets (`just fuzz <target> <seconds> <backend>`, nightly), `benches/` benchmarks, `tools/test_resize_diff` a helper crate comparing resize results.
 - `README.md` what it is, for whom, quick start.
 - `CHANGELOG.md` user visible changes per version.
 

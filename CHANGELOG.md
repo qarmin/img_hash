@@ -1,3 +1,11 @@
+## Version 4.0.2 - 22.12.2026r
+
+### General
+- Fixed `attempt to multiply with overflow` panic in the Blockhash algorithm for images with very large blocks (over ~5.6M pixels per block)
+- `to_hasher` now rejects zero hash sizes with a clear message and no longer overflows on huge sizes; mean hash sums in `u64`
+- Updated imagia to 0.4.0, which also fixes resize failures for some image heights
+- Added cargo-fuzz targets, edge case tests and `just fuzz`
+
 ## Version 4.0.1 - 19.12.2026r
 
 ### General

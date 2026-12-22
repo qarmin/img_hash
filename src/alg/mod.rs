@@ -102,11 +102,11 @@ pub enum BitOrder {
 }
 
 fn next_multiple_of_2(x: u32) -> u32 {
-    (x + 1) & !1
+    x.saturating_add(1) & !1
 }
 
 fn next_multiple_of_4(x: u32) -> u32 {
-    (x + 3) & !3
+    x.saturating_add(3) & !3
 }
 
 impl HashAlg {
@@ -166,15 +166,15 @@ impl HashAlg {
             Mean => (width, height),
             Median => (width, height),
             Blockhash => panic!("Blockhash algorithm does not resize"),
-            Gradient => (width + 1, height),
-            VertGradient => (width, height + 1),
+            Gradient => (width.saturating_add(1), height),
+            VertGradient => (width, height.saturating_add(1)),
             DoubleGradient => (width / 2 + 1, height / 2 + 1),
         }
     }
 }
 
 fn mean_hash_u8(luma: &[u8]) -> impl Iterator<Item = bool> + '_ {
-    let mean = (luma.iter().map(|&l| l as u32).sum::<u32>() / luma.len() as u32) as u8;
+    let mean = (luma.iter().map(|&l| l as u64).sum::<u64>() / luma.len() as u64) as u8;
     luma.iter().map(move |&x| x >= mean)
 }
 
