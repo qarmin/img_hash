@@ -21,7 +21,7 @@ The image library is selected with cargo features:
 - `unstable_imagia` - [imagia](https://github.com/qarmin/imagia), `imagia::Image` can be hashed. Decoding needs codec features of imagia, which you enable yourself (e.g. `imagia = { git = "...", features = ["png", "jpeg"] }`). The imagia crate is still under active development, so this feature may change in breaking ways between releases.
 
 ```toml
-image_hasher = { version = "4.0.1", default-features = false, features = ["unstable_imagia"] }
+image_hasher = { version = "4.0.2", default-features = false, features = ["unstable_imagia"] }
 ```
 
 If both are enabled (e.g. by `--all-features`), `unstable_imagia` is used. Hashes calculated by the two backends are similar, but not identical (different resize and blur implementations; grayscale uses the same weights), so don't mix them when comparing stored hashes.
