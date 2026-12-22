@@ -6,3 +6,7 @@ Cargo.lock
 img_hash.iml
 tmp/
 core.[0-9]*
+fuzz/target
+fuzz/corpus
+fuzz/artifacts
+fuzz/Cargo.lock

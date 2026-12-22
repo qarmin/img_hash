@@ -306,7 +306,7 @@ impl<B: HashBytes> HasherConfig<B> {
     ///
     /// ### Panics
     /// If the chosen hash size (`width x height`, rounded for the algorithm if necessary)
-    /// is too large for the chosen container type (`B::max_bits()`).
+    /// has a zero side, or is too large for the chosen container type (`B::max_bits()`).
     pub fn to_hasher(&self) -> Hasher<B> {
         let Self {
             hash_alg,
@@ -322,7 +322,11 @@ impl<B: HashBytes> HasherConfig<B> {
         let (width, height) = hash_alg.round_hash_size(width, height);
 
         assert!(
-            (width * height) as usize <= B::max_bits(),
+            width > 0 && height > 0,
+            "hash size must be non-zero: {width} x {height}"
+        );
+        assert!(
+            (width as usize).saturating_mul(height as usize) <= B::max_bits(),
             "hash size too large for container: {width} x {height}",
         );
 

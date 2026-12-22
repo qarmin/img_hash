@@ -28,7 +28,7 @@ macro_rules! gen_hash {
     ($img:expr, $valty:ty, $blocks: expr, $width:expr, $block_width:expr, $block_height:expr, $eq_fn:expr, $bit_order:expr) => {{
         let channel_count = channel_count($img);
 
-        let group_len = ($width * 4) as usize;
+        let group_len = $width as usize * 4;
 
         let block_area = $block_width * $block_height;
 
@@ -57,7 +57,7 @@ fn block_adder<'a, T: AddAssign + 'a>(blocks: &'a mut [T], width: u32) -> impl F
 }
 
 fn blockhash_slow<I: Image, B: HashBytes>(img: &I, hwidth: u32, hheight: u32, bit_order: BitOrder) -> B {
-    let mut blocks = vec![0f32; (hwidth * hheight) as usize];
+    let mut blocks = vec![0f32; hwidth as usize * hheight as usize];
 
     let (iwidth, iheight) = dimensions(img);
 
@@ -85,17 +85,18 @@ fn blockhash_slow<I: Image, B: HashBytes>(img: &I, hwidth: u32, hheight: u32, bi
         let weight_top = y_mod.fract();
         let weight_bottom = 1. - weight_top;
 
-        let block_left = block_x.floor() as u32;
-        let block_top = block_y.floor() as u32;
+        let (max_x, max_y) = (hwidth - 1, hheight - 1);
+        let block_left = (block_x.floor() as u32).min(max_x);
+        let block_top = (block_y.floor() as u32).min(max_y);
 
         let block_right = if x_mod.trunc() == 0. {
-            block_x.ceil() as u32
+            (block_x.ceil() as u32).min(max_x)
         } else {
             block_left
         };
 
         let block_bottom = if y_mod.trunc() == 0. {
-            block_y.ceil() as u32
+            (block_y.ceil() as u32).min(max_y)
         } else {
             block_top
         };
@@ -119,7 +120,7 @@ fn blockhash_slow<I: Image, B: HashBytes>(img: &I, hwidth: u32, hheight: u32, bi
 }
 
 fn blockhash_fast<I: Image, B: HashBytes>(img: &I, hwidth: u32, hheight: u32, bit_order: BitOrder) -> B {
-    let mut blocks = vec![0u32; (hwidth * hheight) as usize];
+    let mut blocks = vec![0u64; hwidth as usize * hheight as usize];
     let (iwidth, iheight) = dimensions(img);
 
     let (block_width, block_height) = (iwidth / hwidth, iheight / hheight);
@@ -127,7 +128,7 @@ fn blockhash_fast<I: Image, B: HashBytes>(img: &I, hwidth: u32, hheight: u32, bi
     img.foreach_pixel8(|x, y, px| {
         let mut add_to_block = block_adder(&mut blocks, hwidth);
 
-        let px_sum = sum_px(px);
+        let px_sum = u64::from(sum_px(px));
 
         let block_x = x / block_width;
         let block_y = y / block_height;
@@ -137,11 +138,11 @@ fn blockhash_fast<I: Image, B: HashBytes>(img: &I, hwidth: u32, hheight: u32, bi
 
     gen_hash!(
         img,
-        u32,
+        u64,
         blocks,
         hwidth,
-        block_width,
-        block_height,
+        u64::from(block_width),
+        u64::from(block_height),
         |l, r| l == r,
         bit_order
     )

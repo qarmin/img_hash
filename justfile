@@ -32,6 +32,12 @@ test:
     scripts/timed.sh test cargo test
     scripts/timed.sh test cargo test --features fast_resize_unstable
     scripts/timed.sh test cargo test --no-default-features --features unstable_imagia
+    scripts/timed.sh test cargo test --release --test edge_cases -- --ignored
+
+# fuzz one target for a number of seconds on a backend: `just fuzz hash_image 120 unstable_imagia`
+[group('test')]
+fuzz target='hash_image' seconds='60' backend='imagers':
+    scripts/timed.sh fuzz cargo +nightly fuzz run --no-default-features --features {{backend}} {{target}} -- -max_total_time={{seconds}} -rss_limit_mb=6000 -timeout=20 -max_len=4096
 
 [group('setup')]
 upgrade:
