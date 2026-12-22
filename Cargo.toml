@@ -32,7 +32,7 @@ cli-all-formats = ["cli-install-formats", "imagia/common"] # every format imagia
 [dependencies]
 base64 = "0.23.1"
 image = { version = ">=0.25,<0.26", default-features = false, optional = true }
-imagia = { version = "0.3.0", default-features = false, features = ["resize"], optional = true }
+imagia = { version = "0.4.0", default-features = false, features = ["std", "resize"], optional = true }
 rustdct = "0.7"
 serde = { version = "1.0", features = ["derive"] }
 transpose = "0.2"

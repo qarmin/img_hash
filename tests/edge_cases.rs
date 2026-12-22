@@ -169,7 +169,7 @@ fn distance_properties() {
     assert!(a.dist(&b) <= 64);
 }
 
-/// Heights like 99 -> 37 made `imagia` 0.3.0 fail the resize because of float rounding.
+/// Heights like 99 -> 37 made `imagia` 0.3.0 fail the resize because of float rounding (fixed in 0.4.0).
 #[test]
 fn resize_heights_that_round_badly() {
     for alg in ALL_ALGS {

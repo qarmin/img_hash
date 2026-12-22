@@ -142,21 +142,10 @@ pub(crate) fn debug_filter_type(filter: FilterType) -> &'static str {
     }
 }
 
-/// Relative shrink of the source box, enough to absorb the rounding error of `imagia`'s row band maths.
-const RESIZE_RETRY_SHRINK: f64 = 1e-9;
-
 pub(crate) fn resize_gray(img: &GrayImage, width: u32, height: u32, filter: FilterType) -> Vec<u8> {
-    let resized = img.resize(width, height, filter.into()).or_else(|_| {
-        // imagia 0.3.0 fails for some source heights (e.g. 99 -> 37) because `step * rows` ends slightly past the image
-        let source = (
-            0.0,
-            0.0,
-            f64::from(img.width()),
-            f64::from(img.height()) * (1.0 - RESIZE_RETRY_SHRINK),
-        );
-        img.resize_crop(source, width, height, filter.into())
-    });
-    let resized = resized.expect("resize of a gray image to a non-empty size cannot fail");
+    let resized = img
+        .resize(width, height, filter.into())
+        .expect("resize of a gray image to a non-empty size cannot fail");
     match resized.into_pixels() {
         Pixels::U8(data) => data,
         Pixels::U16(_) => unreachable!("resizing an 8-bit image keeps 8 bits"),
